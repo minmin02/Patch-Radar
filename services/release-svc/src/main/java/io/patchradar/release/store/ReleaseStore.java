@@ -14,7 +14,8 @@ import org.springframework.stereotype.Repository;
 
 @Repository
 public class ReleaseStore {
-    public record Upserted(Release release, boolean inserted) {}
+    /** published: release.stored 발행을 마쳤는지. false면 (재전달 포함) 발행해야 한다. */
+    public record Upserted(Release release, boolean inserted, boolean published) {}
 
     public record Filter(List<String> tools, Instant from, Instant to, String q, Boolean security) {}
 
@@ -36,13 +37,17 @@ public class ReleaseStore {
                     version = EXCLUDED.version, title = EXCLUDED.title, url = EXCLUDED.url,
                     published_at = EXCLUDED.published_at, body = EXCLUDED.body, body_format = EXCLUDED.body_format,
                     security = EXCLUDED.security, source = EXCLUDED.source, updated_at = now()
-                RETURNING %s, (xmax = 0) AS inserted
+                RETURNING %s, (xmax = 0) AS inserted, stored_published
                 """.formatted(COLS))
                 .param("tool", tool).param("key", releaseKey).param("version", version).param("title", title)
                 .param("url", url).param("pub", OffsetDateTime.ofInstant(publishedAt, ZoneOffset.UTC))
                 .param("body", body).param("bf", bodyFormat).param("sec", security).param("src", source)
-                .query((rs, i) -> new Upserted(map(rs), rs.getBoolean("inserted")))
+                .query((rs, i) -> new Upserted(map(rs), rs.getBoolean("inserted"), rs.getBoolean("stored_published")))
                 .single();
+    }
+
+    public void markPublished(long id) {
+        jdbc.sql("UPDATE release SET stored_published = TRUE WHERE id = :id").param("id", id).update();
     }
 
     public Optional<Release> find(long id) {

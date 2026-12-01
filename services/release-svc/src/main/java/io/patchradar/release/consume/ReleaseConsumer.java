@@ -4,6 +4,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -20,6 +21,7 @@ import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Component;
 
 import io.patchradar.release.api.SseHub;
+import io.patchradar.release.store.Release;
 import io.patchradar.release.store.ReleaseStore;
 import io.patchradar.release.store.Tools;
 import jakarta.annotation.PostConstruct;
@@ -38,6 +40,8 @@ public class ReleaseConsumer {
     private final SseHub hub;
     private final JsonMapper json;
     private final String key;
+    private final String storedKey;
+    private static final long STORED_MAXLEN = 10000;
     private static final int MAX_FAILURES = 5;
     private static final long DEAD_MAXLEN = 10000;
     // ponytail: 메모리 카운트라 재시작하면 0부터 다시 센다
@@ -46,12 +50,14 @@ public class ReleaseConsumer {
     private Thread thread;
 
     public ReleaseConsumer(StringRedisTemplate redis, ReleaseStore store, SseHub hub, JsonMapper json,
-                           @Value("${patchradar.stream.key:release.detected}") String key) {
+                           @Value("${patchradar.stream.key:release.detected}") String key,
+                           @Value("${patchradar.stream.stored-key:release.stored}") String storedKey) {
         this.redis = redis;
         this.store = store;
         this.hub = hub;
         this.json = json;
         this.key = key;
+        this.storedKey = storedKey;
     }
 
     @PostConstruct
@@ -143,9 +149,34 @@ public class ReleaseConsumer {
             return;
         }
         failures.remove(record.getId().getValue());
+        if (!result.published()) { // 실패하면 ACK 없이 전파 → 재전달 때 다시 발행(at-least-once)
+            publishStored(result.release(), p);
+            store.markPublished(result.release().id());
+        }
         redis.opsForStream().acknowledge(key, GROUP, record.getId());
         if (result.inserted()) {
             hub.publish(result.release().summary()); // SSE 비활성화(ADR-006) 동안 구독자가 없어 아무 일도 안 함
+        }
+    }
+
+    private void publishStored(Release r, Parsed p) {
+        var e = new java.util.LinkedHashMap<String, Object>(); // version이 null일 수 있어 Map.of 대신
+        e.put("eventId", UUID.randomUUID().toString());
+        e.put("occurredAt", Instant.now().toString());
+        e.put("releaseId", r.id());
+        e.put("tool", r.tool());
+        e.put("releaseKey", p.releaseKey);
+        e.put("version", r.version());
+        e.put("title", r.title());
+        e.put("url", r.url());
+        e.put("publishedAt", r.publishedAt().toString());
+        e.put("security", r.security());
+        e.put("source", p.source);
+        var id = redis.opsForStream().add(StreamRecords.string(Map.of("payload", json.writeValueAsString(e)))
+                        .withStreamKey(storedKey),
+                RedisStreamCommands.XAddOptions.maxlen(STORED_MAXLEN).approximateTrimming(true));
+        if (id == null) {
+            throw new IllegalStateException("release.stored XADD returned null");
         }
     }
 

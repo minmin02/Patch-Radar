@@ -32,10 +32,12 @@ import tools.jackson.databind.json.JsonMapper;
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class ReleaseSvcTests {
     static final String KEY = "test.release.detected." + UUID.randomUUID();
+    static final String STORED = "test.release.stored." + UUID.randomUUID();
 
     @DynamicPropertySource
     static void props(DynamicPropertyRegistry r) {
         r.add("patchradar.stream.key", () -> KEY);
+        r.add("patchradar.stream.stored-key", () -> STORED);
     }
 
     @LocalServerPort int port;
@@ -47,6 +49,7 @@ class ReleaseSvcTests {
     @org.junit.jupiter.api.AfterAll
     static void dropStream(@Autowired StringRedisTemplate r) {
         r.delete(KEY);
+        r.delete(STORED);
     }
 
     @BeforeEach
@@ -124,6 +127,48 @@ class ReleaseSvcTests {
                 .query(Long.class).single() == 1);
         assertEquals(1, count());
         await(this::drained);
+    }
+
+    java.util.List<JsonNode> stored() {
+        return redis.opsForStream().range(STORED, org.springframework.data.domain.Range.unbounded()).stream()
+                .map(r -> json.readTree(r.getValue().get("payload").toString())).toList();
+    }
+
+    @Test
+    void publishesReleaseStoredOnlyOnInsert() throws Exception {
+        redis.delete(STORED);
+        String e = event("k3s", "v1.37.2+k3s1", "v1.37.2+k3s1", "b", true, "2026-11-20T18:00:00Z");
+        send(e);
+        await(this::drained);
+        var got = stored();
+        assertEquals(1, got.size());
+        JsonNode s = got.get(0);
+        assertEquals(java.util.Set.of("eventId", "occurredAt", "releaseId", "tool", "releaseKey", "version", "title",
+                "url", "publishedAt", "security", "source"), new java.util.HashSet<>(s.propertyNames()));
+        UUID.fromString(s.get("eventId").asString());
+        java.time.Instant.parse(s.get("occurredAt").asString());
+        assertEquals(jdbc.sql("SELECT id FROM release").query(Long.class).single(), s.get("releaseId").asLong());
+        assertEquals("k3s", s.get("tool").asString());
+        assertEquals("v1.37.2+k3s1", s.get("releaseKey").asString());
+        assertTrue(s.get("version").isNull()); // 이벤트에 version이 없으면 null
+        assertEquals("v1.37.2+k3s1", s.get("title").asString());
+        assertEquals("https://example.com/v1.37.2+k3s1", s.get("url").asString());
+        assertEquals("2026-11-20T18:00:00Z", s.get("publishedAt").asString());
+        assertTrue(s.get("security").asBoolean());
+        assertEquals("github", s.get("source").asString());
+
+        // 같은 릴리스 재수신(내용 갱신 포함) → 추가 발행 없음
+        send(e);
+        send(event("k3s", "v1.37.2+k3s1", "changed", "b", false, "2026-11-20T18:00:00Z"));
+        await(() -> drained() && jdbc.sql("SELECT title FROM release").query(String.class).single().equals("changed"));
+        assertEquals(1, stored().size());
+
+        // 발행 전 실패해 미발행으로 남은 행은 재전달 때 발행한다
+        jdbc.sql("UPDATE release SET stored_published = FALSE").update();
+        send(e);
+        await(() -> stored().size() == 2);
+        await(this::drained);
+        assertTrue(jdbc.sql("SELECT stored_published FROM release").query(Boolean.class).single());
     }
 
     @Test
