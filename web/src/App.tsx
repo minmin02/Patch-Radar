@@ -1,32 +1,12 @@
-import DOMPurify from 'dompurify'
 import { marked } from 'marked'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   ApiError, createSummary, /* dateRange, SSE 비활성화(ADR-006) */ getRelease, getSummary, listReleases, listTools,
   type Release, type ReleaseQuery, type ReleaseSummary, type Summary, type Tool, type ToolId,
 } from './api'
-
-const SANITIZE = {
-  FORBID_TAGS: ['style', 'form', 'input', 'button', 'textarea', 'select', 'iframe', 'object', 'embed'],
-  FORBID_ATTR: ['style'],
-}
-
-const isHttp = (u: string) => {
-  try {
-    return ['http:', 'https:'].includes(new URL(u).protocol)
-  } catch {
-    return false
-  }
-}
-
-// 본문 링크는 http(s)만, 항상 새 탭 + noopener. 그 외 href는 제거해 텍스트로 남김
-DOMPurify.addHook('afterSanitizeAttributes', (node) => {
-  if (node.tagName === 'A') {
-    if (!isHttp(node.getAttribute('href') ?? '')) node.removeAttribute('href')
-    node.setAttribute('target', '_blank')
-    node.setAttribute('rel', 'noopener noreferrer')
-  }
-})
+import { isHttp, md, sanitize } from './markdown'
+import { retryWaking } from './monitor.ts'
+import StackView from './StackView'
 
 const readUrl = (): ReleaseQuery => {
   const p = new URLSearchParams(location.search)
@@ -93,7 +73,37 @@ function Versions({ title, q }: { title: string; q: string }) {
   )
 }
 
+type Tab = 'releases' | 'stack'
+const TAB_KEY = 'patchradar.tab'
+
 export default function App() {
+  const [tab, setTab] = useState<Tab>(() => {
+    try { return localStorage.getItem(TAB_KEY) === 'stack' ? 'stack' : 'releases' } catch { return 'releases' }
+  })
+  const pick = (t: Tab) => {
+    setTab(t)
+    try { localStorage.setItem(TAB_KEY, t) } catch { /* 저장 실패해도 화면은 동작 */ }
+  }
+  return (
+    <div className="app">
+      <header>
+        <h1>
+          Patch Radar{' '}
+          {/* SSE 비활성화(ADR-006) */}
+          {/* <span className={`dot${live ? ' on' : ''}`} role="status" aria-label={live ? '실시간 연결됨' : '실시간 연결 끊김'} title={live ? '실시간 연결됨' : '연결 끊김, 재연결 중'} /> */}
+        </h1>
+        <p>DevOps OSS 공식 패치 뉴스와 내 스택 취약점을 한 화면에서.</p>
+      </header>
+      <nav className="tabs" aria-label="화면">
+        <button type="button" aria-pressed={tab === 'releases'} onClick={() => pick('releases')}>릴리스</button>
+        <button type="button" aria-pressed={tab === 'stack'} onClick={() => pick('stack')}>스택 분석</button>
+      </nav>
+      {tab === 'releases' ? <Releases /> : <StackView />}
+    </div>
+  )
+}
+
+function Releases() {
   const [filter, setFilter] = useState(readUrl)
   const [qInput, setQInput] = useState(filter.q)
   const [tools, setTools] = useState<Tool[]>([])
@@ -103,6 +113,7 @@ export default function App() {
   const [total, setTotal] = useState(0)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const [waking, setWaking] = useState(false)
   const [selected, setSelected] = useState<number | null>(null)
   const [fresh /* , setFresh */] = useState<Set<number>>(new Set()) // SSE 비활성화(ADR-006)
   // const [live, setLive] = useState(false) // SSE 비활성화(ADR-006)
@@ -141,7 +152,9 @@ export default function App() {
     const ac = new AbortController()
     setLoading(true)
     setError('')
-    listReleases(filter, page, ac.signal)
+    const slow = setTimeout(() => setWaking(true), 5000)
+    retryWaking(() => listReleases(filter, page, ac.signal), () => setWaking(true))
+      .finally(() => { clearTimeout(slow); if (!ac.signal.aborted) setWaking(false) })
       .then((r) => {
         setItems((prev) => (page === 0 ? r.items : [...prev, ...r.items.filter((x) => !prev.some((p) => p.id === x.id))]))
         setTotal(r.total)
@@ -198,15 +211,7 @@ export default function App() {
     changeFilter({ tools: filter.tools.includes(id) ? filter.tools.filter((t) => t !== id) : [...filter.tools, id] })
 
   return (
-    <div className={`app${selected !== null ? ' has-detail' : ''}`}>
-      <header>
-        <h1>
-          Patch Radar{' '}
-          {/* SSE 비활성화(ADR-006) */}
-          {/* <span className={`dot${live ? ' on' : ''}`} role="status" aria-label={live ? '실시간 연결됨' : '실시간 연결 끊김'} title={live ? '실시간 연결됨' : '연결 끊김, 재연결 중'} /> */}
-        </h1>
-        <p>DevOps OSS 공식 패치 뉴스를 한 화면에서.</p>
-      </header>
+    <div className={selected !== null ? 'has-detail' : undefined}>
 
       <section aria-label="도구">
         {toolsError && <p className="msg error" role="alert">도구 목록을 불러오지 못했습니다: {toolsError}</p>}
@@ -247,7 +252,7 @@ export default function App() {
               </li>
             ))}
           </ul>
-          {loading && <p className="msg">불러오는 중…</p>}
+          {loading && <p className="msg" role="status">{waking ? '서버를 깨우는 중입니다(최대 1~2분). 자동으로 다시 시도합니다…' : '불러오는 중…'}</p>}
           {!loading && !error && items.length < total && (
             <button type="button" className="more" onClick={() => setPage(page + 1)}>더 보기 ({items.length}/{total})</button>
           )}
@@ -257,8 +262,6 @@ export default function App() {
     </div>
   )
 }
-
-const md = (s: string) => DOMPurify.sanitize(marked.parse(s, { async: false }) as string, SANITIZE)
 
 function summaryError(e: unknown) {
   if (!(e instanceof ApiError)) return '요약 생성 중 오류가 발생했습니다.'
@@ -328,7 +331,7 @@ function Detail({ id, q, onClose }: { id: number; q: string; onClose: () => void
   const html = useMemo(() => {
     if (!rel?.body || (rel.bodyFormat !== 'markdown' && rel.bodyFormat !== 'html')) return null
     const raw = rel.bodyFormat === 'markdown' ? (marked.parse(rel.body, { async: false }) as string) : rel.body
-    return DOMPurify.sanitize(raw, SANITIZE)
+    return sanitize(raw)
   }, [rel])
 
   return (
