@@ -1,0 +1,43 @@
+{
+  "_kubernetes_io": {
+    "feed_refresh_job": "https://testgrid.k8s.io/sig-security-cve-feed#auto-refreshing-official-cve-feed",
+    "updated_at": "2026-12-01T01:41:12Z"
+  },
+  "authors": [
+    {
+      "name": "Kubernetes Community",
+      "url": "https://www.kubernetes.dev"
+    }
+  ],
+  "description": "Auto-refreshing official CVE feed for Kubernetes repository",
+  "feed_url": "https://kubernetes.io/docs/reference/issues-security/official-cve-feed/index.json",
+  "home_page_url": "https://kubernetes.io",
+  "items": [
+    {
+      "_kubernetes_io": {
+        "google_group_url": "https://groups.google.com/g/kubernetes-announce/search?q=CVE-2026-116472",
+        "issue_number": 143852
+      },
+      "date_published": "2026-11-05T17:21:19Z",
+      "external_url": "https://www.cve.org/cverecord?id=CVE-2026-116472",
+      "id": "CVE-2026-116472",
+      "status": "fixed",
+      "summary": "ingress-nginx mirror-target self-DOS",
+      "url": "https://github.com/kubernetes/kubernetes/issues/143852"
+    },
+    {
+      "_kubernetes_io": {
+        "google_group_url": "https://groups.google.com/g/kubernetes-announce/search?q=CVE-2026-2270",
+        "issue_number": 142097
+      },
+      "date_published": "2026-09-14T16:42:20Z",
+      "external_url": "https://www.cve.org/cverecord?id=CVE-2026-2270",
+      "id": "CVE-2026-2270",
+      "status": "fixed",
+      "summary": "StatefulSet and ControllerRevision write permissions allow cross-namespace pod creation",
+      "url": "https://github.com/kubernetes/kubernetes/issues/142097"
+    }
+  ],
+  "title": "Kubernetes Vulnerability Announcements - CVE Feed",
+  "version": "https://jsonfeed.org/version/1.1"
+}
