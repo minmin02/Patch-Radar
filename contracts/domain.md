@@ -96,7 +96,139 @@ API는 `contracts/openapi/release-api.yaml`의 `/api/releases/{id}/summary`.
   - 같은 릴리스에 대한 동시 요청은 한 번만 생성하고 나머지는 그 결과를 받는다.
 - **오류 코드**: `NOT_FOUND`(릴리스 없음), `SUMMARY_NOT_FOUND`(GET에서 캐시 없음), `RATE_LIMITED`(429: 자체 분당 한도 또는 공급자 한도 초과), `LLM_FAILED`(502: LLM 호출 실패·안전 필터 차단·빈 응답·출력 잘림, release-svc 조회 실패), `LLM_NOT_CONFIGURED`(503: `GEMINI_API_KEY` 없음).
 
+## 사용자 스택 (ADR-007)
+
+- **스택** = 사용자가 쓰는 도구와 버전 목록(예: `argocd 3.6.1`, `gitlab 19.5.7-ee`). 브라우저 `localStorage`에만 저장한다.
+- 서버 API는 버전을 받는 파라미터를 두지 않는다. 요청 경로·쿼리·본문·헤더 어디에도 사용자 버전이 들어가지 않는다. 서버는 공개 데이터(공지, 관계)를 통째로 주고, 버전 대입·판정은 브라우저에서 한다.
+- 스택을 URL(쿼리·프래그먼트)에 담아 공유하는 기능을 만들지 않는다. 분석·추적 스크립트(외부 애널리틱스, 오류 수집 SaaS 등)를 web에 넣지 않는다.
+- 외부 API를 브라우저에서 직접 부르지 않는다(OSV `querybatch`처럼 버전을 보내는 호출 포함). 외부 수집은 서버가 버전 없이 패키지 단위로만 한다.
+- 서버 알림(나중에 추가할 경우)은 스택과 무관한 조건(예: "도구 X에 새 공지")만 쓴다.
+
+## 대상 (Subject): 도구와 구성요소
+
+취약점·관계의 대상 id. 도구 id(위 "도구" 표)와 구성요소 id를 한 이름 공간으로 쓴다. 구성요소 id는 도구 id와 겹치지 않게 짓는다(소문자 upstream 프로젝트 이름, 정규식 `^[a-z0-9][a-z0-9-]{0,63}$`).
+
+vuln-svc가 취약점을 수집하는 구성요소:
+
+| id | 취약점 소스 |
+|---|---|
+| `runc` | OSV Go `github.com/opencontainers/runc` |
+| `containerd` | OSV Go `github.com/containerd/containerd`, `.../v2` |
+| `etcd` | OSV Go `go.etcd.io/etcd/...` + 저장소 공지 `etcd-io/etcd` |
+| `helm` | OSV Go `helm.sh/helm/v3`, `helm.sh/helm/v4` |
+| `coredns` | OSV Go `github.com/coredns/coredns` |
+| `traefik` | OSV Go `github.com/traefik/traefik/v3` |
+| `flannel` | OSV Go `github.com/flannel-io/flannel` |
+| `kustomize` | 없음 → 항상 `UNKNOWN`(`NO_SOURCE`) |
+
+relation-svc는 이 표에 없는 구성요소 id(`postgresql`, `java`, `trivy`, `jetty` 등)도 관계 대상으로 쓸 수 있다. vuln-svc가 다루지 않는 대상은 `NO_SOURCE`로 판정한다.
+
+## 버전 정규화
+
+서버와 브라우저가 같은 규칙을 쓴다. 입력 문자열 → `Version { release: int[], pre: (int|string)[] | null, rev: int | null, edition: "ee"|"ce"|null, ncomp: int }`.
+
+1. 앞뒤 공백 제거, `\+` → `+`(NVD 이스케이프).
+2. 접두사 `jenkins-`, `v`/`V` 제거. `+incompatible` 제거(Go 모듈).
+3. `gitlab`만: 끝의 `-ee`/`-ce`를 `edition`으로 떼어 낸다(프리릴리스 처리보다 먼저).
+4. `+` 뒤 빌드 메타: `k3s`이고 `k3sN`이면 `rev = N`, 그 외는 버린다.
+5. `-` 뒤는 프리릴리스. `/\d+|[A-Za-z]+/` 토큰으로 쪼개고 숫자는 int, 문자는 소문자(`rc1`, `rc.1` → `["rc",1]`).
+6. `sonarqube`만: 마지막 성분 끝의 영문자 1개 제거(`26.5.0.122743b`).
+7. 남은 값이 `^\d+(\.\d+)*$`가 아니면 파싱 불가(`latest`, `stable`, `19.x`). `ncomp` = 성분 개수.
+
+비교: `release`를 짧은 쪽 0 패딩 후 수치 비교 → `pre` 비교(null = 정식이 가장 큼. 토큰별 int↔int 수치, 문자↔문자 사전순, int < 문자, 앞부분이 같으면 짧은 쪽이 작음) → 양쪽 `rev`가 모두 있을 때만 `rev` 비교. 순수 semver 라이브러리는 쓰지 않는다(4자리, 2자리, `-ee`, `+k3sN`에서 틀림).
+
+**정규 문자열**: API·이벤트에 싣는 버전(범위 경계, `patched`, 구성요소 버전)은 1·2단계를 적용한 문자열이다(예: `1.27.5+k3s1`, `2.13.5`, `2.555.3`). 에디션·트랙은 문자열이 아니라 한정자로 싣는다.
+
+## 범위 모델 (구간 OR)
+
+```text
+Range    = Interval[]                  // OR. 빈 배열 = 범위 데이터 없음
+Interval {
+  conds:     { op: ">="|">"|"<="|"<"|"=", version }[]   // AND. 빈 배열 = 모든 버전
+  qualifier: { track?: "lts"|"weekly", edition?: "ee"|"ce", goModuleMajor?: int }  // 없는 키 = 제한 없음
+  patched:   string | null             // 이 구간의 첫 수정 버전(GHSA first_patched_version 등)
+  source:    "osv" | "ghsa-repo" | "gitlab-cna" | "cve-org" | "nvd"
+}
+```
+
+- 한정자 일치(키마다 판단, 하나라도 `false`면 그 구간은 건너뜀, `null`이면 판정 불가):
+  - `track`: `jenkins`에서 사용자 버전 `ncomp == 3` → `lts`, `2` → `weekly`.
+  - `edition`: 사용자 에디션이 없으면 `null`, 있으면 같은지.
+  - `goModuleMajor`: `max(release[0], 1) == N`. 루트 모듈은 1.
+- 소스 변환: GHSA `vulnerable_version_range` 항목 하나·NVD `cpeMatch` 하나·OSV `introduced`~`fixed`/`last_affected` 한 쌍이 각각 구간 하나다. CVE JSON 5 `{version, lessThan|lessThanOrEqual}`은 `>= version` + `< lessThan`(`<= lessThanOrEqual`). 상세 변환표는 `docs/research/R3-version-rules.md`.
+
+## 판정 (브라우저)
+
+결과는 `AFFECTED` / `NOT_AFFECTED` / `UNKNOWN` 3값이다. **`UNKNOWN`을 안전(`NOT_AFFECTED`)처럼 보이게 표시하지 않는다.** 화면에는 "판정 불가 + 사유"로 보여 준다.
+
+```text
+judge(tool, userVersion, intervals):
+  intervals 비었음 → UNKNOWN(NO_RANGE_DATA)
+  정규화 실패(사용자 버전 또는 경계) → UNKNOWN(UNPARSABLE)
+  sonarqube이고 release[0] >= 2000(Server 트랙) → UNKNOWN(TRACK_MISMATCH)
+  구간마다: 한정자 false면 건너뜀
+    포함 & 한정자 null → unknown(MISSING_EDITION)     포함 & 한정자 true → AFFECTED
+    상한 ≤ v < patched (상한·patched 불일치 틈) → unknown(PATCH_GAP)
+  부분 버전(ncomp < 정식 자릿수: jenkins 2, 그 외 3)이 경계를 걸침 → UNKNOWN(PARTIAL_VERSION)
+  unknown 있으면 UNKNOWN, 아니면 NOT_AFFECTED
+```
+
+공지가 0건인 수집 대상(`coverage = COVERED`)의 direct 판정은 `NOT_AFFECTED`(알려진 공지 없음)다.
+
+사유 코드: `UNPARSABLE`, `PARTIAL_VERSION`, `MISSING_EDITION`, `PATCH_GAP`, `TRACK_MISMATCH`, `NO_RANGE_DATA`, `NO_SOURCE`(대상에 취약점 소스 없음), `RELATION_UNKNOWN`(그 도구 버전의 내장 구성요소를 모름). 참조 테스트 벡터 56개는 R3 문서에 있다.
+
+관계별 적용:
+- **direct**: 스택의 도구 버전을 그 도구(`subject = tool`) 공지에 판정.
+- **embeds**: 스택 도구 버전과 정확히 같은 릴리스의 내장 구성요소 버전을 그 구성요소 공지에 판정. 그 릴리스의 embeds 기록이 없거나 구성요소 버전이 `null`이면 `UNKNOWN(RELATION_UNKNOWN)`. `isFork=true`면 "upstream 기준 판정(백포트로 과대 탐지 가능)"을 함께 표시.
+- **supports**: 취약점을 전파하지 않는다. 스택 안 두 도구의 호환 확인과 최소 업그레이드 제약에만 쓴다.
+- **integrates**: 버전 판정을 하지 않는다. `from` 도구가 `AFFECTED`이면 `to` 도구에 "연동 경로로 영향 확장 가능"을 표시한다.
+
+**최소 업그레이드**: 사용자 버전이 든 구간의 `patched`(없으면 exclusive 상한)가 같은 계열의 최소 수정 버전이다. 상한이 없거나 `<=`면 "이 계열에 수정 없음(다음 주 버전 필요)". 후보는 release-api의 그 도구 릴리스 중 사용자 버전보다 크고, direct·embeds 판정이 모두 `NOT_AFFECTED`이며, 스택 안 supports 제약을 만족하는 가장 작은 버전이다. 후보가 `UNKNOWN`이면 후보로 고르지 않고 사유를 보여 준다.
+
+## 취약점 수집 (vuln-svc)
+
+API는 `contracts/openapi/vuln-api.yaml`, 이벤트는 `contracts/events/vuln-detected.schema.json`.
+
+- **소스(G1)**:
+
+  | 대상 | 1차 | 보조 |
+  |---|---|---|
+  | `gitea`, `harbor`, `argocd`, `k3s`, `dependency-track`, Go 구성요소 | OSV `/v1/query` 패키지 단위. GHSA 레코드 우선, GO 레코드는 alias로 병합 | GitHub 저장소 보안공지(엄격 파서 통과분만) |
+  | `gitlab` | `gitlab-org/cves` CVE JSON 5, `product == "GitLab"`만 | 없음 |
+  | `jenkins` | OSV Maven `org.jenkins-ci.main:jenkins-core` | 없음 |
+  | `kubernetes` | 공식 CVE 피드(목록) → CVE.org `/api/cve/{id}`(범위). core 구성요소만(ingress-nginx, CSI 드라이버 등 제외) | 없음 |
+  | `sonarqube`, `kustomize` | 없음 → `coverage = NO_SOURCE` | |
+
+- **외부 호출**: 버전을 넣는 호출(OSV `querybatch`의 `version` 등)을 하지 않는다. GitHub 호출은 `GITHUB_TOKEN`(collector와 같은 값, 환경변수로만)으로 하고, 저장소 공지는 긴 주기 + `ETag`로 부른다. NVD는 1차 소스로 쓰지 않는다.
+- **공지 id**: `advisoryId`는 GHSA ID가 있으면 그것, 없으면 CVE ID. 나머지 id는 `aliases`. 같은 대상에서 alias가 겹치는 레코드는 하나로 합친다.
+- **범위 우선순위**: 구조화 소스(OSV GHSA, GitLab CNA, CVE.org) > 저장소 공지. `introduced: 0`만 있는 OSV GO 레코드는 같은 alias의 GHSA가 있으면 버린다. 같은 공지에서 모듈 경로별 범위가 다르면 수정 버전이 있는 쪽을 쓴다.
+- **엄격 파싱**: 범위 문자열이 문법(`op version`을 `,`로 AND, `||`로 OR)에 맞지 않거나 의미가 모호하면(쉼표로 OR을 의도한 경우 등) 추측하지 않는다. 그 공지는 `rangeStatus = NO_RANGE`, `intervals = []`로 저장한다(버리지 않음).
+- **멱등 키**: `(subject, advisoryId)`. 같은 키를 다시 받으면 내용이 바뀐 경우만 갱신한다.
+
+## 관계 (relation-svc)
+
+API는 `contracts/openapi/relation-api.yaml`. 관계 종류는 4개다.
+
+| relation | 뜻 | 데이터 주인 | 출처 |
+|---|---|---|---|
+| `direct` | 도구 자신의 취약점 | vuln-svc(공지 `subject = tool`) | R1 |
+| `embeds` | 도구 릴리스 X가 대상 Y의 버전 Z를 포함 | relation-svc 자동 추출 | 태그 고정 저장소 파일·k3s 릴리스 노트 표 |
+| `supports` | 도구 버전 범위 X가 대상 Y의 버전 범위에서 동작 | relation-svc(자동 + 수동) | ArgoCD↔k8s 자동, Java·DB 요구사항 수동 |
+| `integrates` | 도구 X가 도구 Y의 자격증명·신뢰를 가짐 | relation-svc 수동 정의 | 공식 문서 링크 |
+
+- **embeds**: `release.stored`를 받을 때마다 그 릴리스 태그의 저장소 파일(R2 1절)을 raw URL로 읽는다. `k3s → kubernetes`는 embeds다(릴리스 노트 Embedded Component Versions 표). Kubernetes `build/dependencies.yaml`의 etcd·CoreDNS는 embeds가 아니다(내장하지 않음).
+  - 포크 접미사(`-k3s3`, `-gitlab`, `-patch-redis`)는 떼어 `targetVersion`에 upstream 정규 문자열을 넣고, 원문은 `targetVersionRaw`, `isFork = true`.
+  - 추출에 실패하면 행을 버리지 않고 `targetVersion = null`과 `note`(사유)를 남긴다.
+  - 빌드 파일 > 릴리스 노트 문장(둘이 다르면 빌드 파일).
+- **supports**: `version`·`targetVersion`은 범위 문자열(아래). `strength`는 `required`(하드 제약) / `tested`(시험한 조합) / `recommended`.
+- **integrates**: 버전 무관(`version = "*"`). `tool`이 `target`의 자격증명이나 신뢰를 가진 방향이다. 근거 문서 URL이 없는 후보는 넣지 않는다.
+- **`version` 필드 형식**: 정확 버전(`1.37.2+k3s1`, 연산자 없음), 범위 문자열(`>= 3.6.0, < 3.7.0`, `,` = AND, `||` = OR), 또는 `*`(모든 버전). embeds는 항상 정확 버전(릴리스 `version`), 릴리스 `version`이 `null`이면 그 릴리스는 embeds를 만들지 않는다.
+- **멱등 키**: `(tool, version, relation, target)`. 수동 정의는 저장소 시드 파일에 두고, 모든 관계는 `sourceUrls`(1개 이상)를 가진다.
+
 ## 이벤트 전달 (Redis Streams)
 
 - `release.detected`: collector-svc 발행, release-svc가 consumer group `release-svc`로 소비.
 - `release.detected.dead`: release-svc가 영구 오류로 5회 실패한 메시지를 옮기는 곳. 필드 `payload`, `originalId`, `error`. 자동 재처리는 하지 않는다.
+- `release.stored`: release-svc가 **새로 저장한**(insert된) 릴리스만 커밋 후 발행. 내용 갱신·중복 이벤트에는 발행하지 않는다. relation-svc가 consumer group `relation-svc`로 소비. 멱등 키 `(tool, releaseKey)`.
+- `vuln.detected`: vuln-svc가 새 공지를 저장하거나 기존 공지의 범위·심각도가 바뀌면 발행. 멱등 키 `(subject, advisoryId)`. 현재 소비자 없음(스택 무관 알림용, ADR-007).
+- 모든 스트림은 필드 `payload`에 JSON 문자열을 넣는다. 스키마는 `contracts/events/`.

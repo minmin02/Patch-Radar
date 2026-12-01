@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Patch Radar release-svc API
-  version: 0.1.0
+  version: 0.1.1
   description: 수집된 OSS 릴리스 조회와 핵심요약(summary 경로는 summary-svc가 처리). 공개 API이므로 공개 릴리스 정보만 다룬다(contracts/domain.md).
 servers:
   - url: http://localhost:8080
@@ -97,10 +97,11 @@ paths:
   /api/releases/stream:
     get:
       summary: 새로 저장된 릴리스 실시간 push (SSE, 비활성화)
-      description: "ADR-006으로 비활성화, 현재 404. 다시 켜면: 이벤트 이름 `release`, data는 ReleaseSummary JSON. 30초마다 주석 줄(`: ping`)로 연결 유지."
+      description: "ADR-006으로 비활성화. 현재는 이 경로가 `/api/releases/{id}`에 걸려 id 변환 실패로 400 `BAD_REQUEST`를 준다. 다시 켜면: 이벤트 이름 `release`, data는 ReleaseSummary JSON. 30초마다 주석 줄(`: ping`)로 연결 유지."
       deprecated: true
       operationId: streamReleases
       responses:
+        "400": { $ref: "#/components/responses/BadRequest" }
         "200":
           description: SSE 스트림
           content:

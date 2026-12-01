@@ -120,7 +120,7 @@ DevOpsit이 연동하는 외부 OSS(GitLab, Jenkins, ArgoCD 등)의 **공식 패
   - PostgreSQL은 **Neon 무료 등급**(1GB, 5분 쉬면 꺼짐, 만료 없음)을 쓴다. Render 무료 Postgres는 30일 뒤 만료되므로 쓰지 않는다.
   - Redis Streams는 **Upstash 무료 등급**(256MB, 월 50만 명령, 데이터 유지)을 쓴다. Render 무료 Key Value는 재시작하면 데이터가 사라지므로 쓰지 않는다.
   - 수집 트리거: GitHub Actions 예약 실행이 **3시간마다** collector-svc와 release-svc의 `/actuator/health`를 호출해 깨운다. collector는 시작 5초 뒤 첫 폴링을 하고, 깨어 있는 동안 10분 주기 폴링을 그대로 돈다. release-svc는 깨어나면 Upstash에 쌓인 이벤트를 소비한다.
-  - **SSE(`/api/releases/stream`)를 비활성화한다**(코드 주석 처리, 경로는 404). 무료 인프라 아키텍처를 설계하다 보니 SSE를 적용하지 못했다.
+  - **SSE(`/api/releases/stream`)를 비활성화한다**(코드 주석 처리. 경로는 `/api/releases/{id}`에 걸려 400). 무료 인프라 아키텍처를 설계하다 보니 SSE를 적용하지 못했다.
 - **근거**:
   - 운영 비용 0. 데이터 저장소는 만료·유실이 없는 등급만 고른다.
   - SSE를 끈 이유: 서비스가 잠들고 수집이 3시간 주기라 실시간 push가 의미가 없다. 연결을 유지하면 인스턴스가 깨어 있어 시간 한도를 소모한다.
@@ -132,6 +132,35 @@ DevOpsit이 연동하는 외부 OSS(GitLab, Jenkins, ArgoCD 등)의 **공식 패
   - Upstash 월 명령 한도: release-svc 소비자의 블로킹 읽기 주기가 짧으면 깨어 있는 동안 명령 수가 늘어난다.
   - k3s, ArgoCD, Terraform 경험은 보류한다.
 - **재검토 조건**: 유료 VM이나 상시 가동 인프라를 쓸 수 있게 되면 9절 보류 안(k3s)을 다시 검토하고, SSE 주석을 풀어 다시 켠다.
+
+### ADR-007: 사용자 스택은 브라우저에만 둔다
+
+- **상황**: "내가 쓰는 도구·버전(스택)이 어떤 취약점에 걸리는가"를 보여 주려면 사용자 버전이 필요하다. 그런데 사용 버전과 미적용 패치는 공격자에게 표적을 알려 주는 정보다(10절).
+- **결정**:
+  - 스택(도구 + 버전)은 브라우저 `localStorage`에만 저장한다. 서버로 보내지 않는다.
+  - 서버 API(vuln-svc, relation-svc 포함)는 버전 파라미터 없이 공개 데이터(공지, 정규화된 영향 범위, 관계)를 통째로 준다. 버전 대입과 판정은 브라우저가 한다.
+  - 스택을 URL(쿼리·프래그먼트)로 공유하는 기능을 만들지 않는다. web에 분석·추적 스크립트를 넣지 않는다. 브라우저에서 외부 취약점 API를 직접 부르지 않는다.
+  - 서버 알림을 만들게 되면 스택과 무관한 조건(예: "도구 X에 새 공지")만 쓴다.
+- **근거**: 서버·로그·제3자 어디에도 사용자 버전이 남지 않는다. 공개 데이터는 대상별 수천 건 이하라 통째로 내려도 된다.
+- **감수하는 비용**: 기기·브라우저 간 스택 동기화가 없다. 응답이 판정에 필요 없는 공지까지 포함해 커진다. 판정 로직이 브라우저(JS)에 있어 서버 테스트로 검증할 수 없다(web 단위 테스트로 대신, 벡터는 R3).
+- **재검토 조건**: 로그인과 서버 저장이 필요해지면 이 ADR을 대체하는 새 ADR을 쓴다.
+
+### ADR-008: 스택 취약점 관계 분석 모델
+
+- **상황**: 도구 자신의 취약점만으로는 부족하다. k3s의 containerd·runc, ArgoCD의 helm처럼 내장 구성요소의 취약점이 도구 사용자에게 그대로 닿고, 연동된 도구로 영향이 번진다. W0 조사(`docs/research/R1~R3`)와 G1 결정(`docs/research/G1-decisions.md`)을 근거로 한다.
+- **결정**:
+  - **관계 4종**: `direct`(도구 자신의 공지), `embeds`(릴리스 X가 구성요소 Y 버전 Z를 포함), `supports`(호환 범위), `integrates`(자격증명·신뢰 공유). 취약점은 direct와 embeds로만 판정하고, integrates는 "영향 확장 가능" 표시만, supports는 호환 확인과 최소 업그레이드 제약에만 쓴다.
+  - **서비스 분리**: **vuln-svc**가 공개 취약점 소스를 수집해 공지와 정규화된 영향 범위(구간 OR + 한정자 `track`/`edition`/`goModuleMajor`)를 제공하고 `vuln.detected`를 발행한다. **relation-svc**가 embeds/supports/integrates를 제공하고, embeds는 release-svc가 새로 저장할 때 발행하는 `release.stored`를 받아 태그 고정 저장소 파일에서 추출한다.
+  - **판정 3값**: `AFFECTED` / `NOT_AFFECTED` / `UNKNOWN`(사유 코드 포함). 소스 없음(SonarQube, kustomize), 범위 파싱 실패, 부분 버전, 에디션 미입력, 범위·패치 틈은 `UNKNOWN`이다. **판정 불가를 안전으로 표시하지 않는다.**
+  - **최소 업그레이드 조합**: 브라우저가 공지의 `patched`, release-api의 릴리스 목록, embeds, supports로 계산한다.
+  - **G1 정정**: G1 문서는 k3s↔k8s를 supports로 분류했으나, k3s 바이너리는 Kubernetes를 실제로 내장하고(릴리스 노트 Embedded Component Versions 표, R2) R3도 내장 관계로 연결하라고 했으므로 `k3s → kubernetes`는 **embeds**(정확 버전)로 둔다. supports에는 넣지 않는다.
+  - 규칙과 형식은 `contracts/domain.md`(버전 정규화, 범위 모델, 판정, 취약점 수집, 관계), `contracts/openapi/vuln-api.yaml`, `relation-api.yaml`, `contracts/events/release-stored`·`vuln-detected` 스키마.
+- **근거**:
+  - 수집 성격이 다르다: 취약점은 외부 DB 폴링(한도·지연 관리), 관계는 릴리스 이벤트 기반 파일 추출 + 수동 시드. 실패를 서로 격리한다(ADR-001).
+  - 정규화를 서버에서 한 번 하면 브라우저 엔진이 소스별 분기 없이 판정한다(R3 권장안).
+  - 기존 서비스 변경은 release-svc의 `release.stored` 발행 하나뿐이다. 기존 이벤트·API는 그대로다(하위 호환).
+- **감수하는 비용**: 서비스가 둘 늘어난다(Render 무료 시간 한도 공유, rewrite 경로 추가). 저장소 빌드 파일 경로가 바뀌면 embeds 추출이 깨진다(`UNKNOWN`으로 남기고 고친다). 포크 구성요소는 upstream 버전 기준이라 과대 탐지가 가능하다(화면에 표시). 저장소 공지 품질 문제로 일부 공지는 `UNKNOWN`이 된다.
+- **검증**: R3 테스트 벡터 56개가 브라우저 판정 엔진에서 통과하고, collector-svc·summary-svc 코드 변경 0으로 붙으면 이 결정이 맞았다고 본다.
 
 ---
 

@@ -1,0 +1,89 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/minmin02/Patch-Radar/contracts/events/vuln-detected.schema.json",
+  "title": "vuln.detected",
+  "description": "vuln-svc가 새 공지를 저장하거나 기존 공지의 범위·심각도가 바뀌면 발행. Redis Stream 'vuln.detected'에 필드 'payload'로 JSON 문자열을 넣는다. 소비자는 (subject, advisoryId)로 멱등 처리. 공지 필드는 vuln-api.yaml의 Advisory와 같다. 사용자 버전은 들어가지 않는다(ADR-007).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["eventId", "occurredAt", "change", "advisory"],
+  "properties": {
+    "eventId": { "type": "string", "format": "uuid" },
+    "occurredAt": { "type": "string", "format": "date-time" },
+    "change": { "enum": ["new", "updated"] },
+    "advisory": { "$ref": "#/$defs/Advisory" }
+  },
+  "$defs": {
+    "Advisory": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["subject", "advisoryId", "aliases", "summary", "severity", "url", "publishedAt", "modifiedAt", "rangeStatus", "intervals"],
+      "properties": {
+        "subject": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,63}$", "description": "도구 id 또는 구성요소 id (domain.md 대상)" },
+        "advisoryId": { "type": "string", "minLength": 1, "maxLength": 64, "description": "GHSA ID, 없으면 CVE ID" },
+        "aliases": { "type": "array", "items": { "type": "string", "maxLength": 64 } },
+        "summary": { "type": "string", "maxLength": 1000 },
+        "severity": { "enum": ["critical", "high", "medium", "low", null] },
+        "url": { "type": "string", "format": "uri" },
+        "publishedAt": { "type": "string", "format": "date-time" },
+        "modifiedAt": { "type": "string", "format": "date-time" },
+        "rangeStatus": { "enum": ["OK", "NO_RANGE"], "description": "NO_RANGE면 intervals는 빈 배열이고 판정은 UNKNOWN(NO_RANGE_DATA)" },
+        "intervals": { "type": "array", "items": { "$ref": "#/$defs/Interval" } }
+      }
+    },
+    "Interval": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["conds", "qualifier", "patched", "source"],
+      "properties": {
+        "conds": {
+          "type": "array",
+          "description": "AND. 빈 배열 = 모든 버전",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["op", "version"],
+            "properties": {
+              "op": { "enum": [">=", ">", "<=", "<", "="] },
+              "version": { "type": "string", "minLength": 1, "maxLength": 64, "description": "정규 문자열(domain.md 버전 정규화)" }
+            }
+          }
+        },
+        "qualifier": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "없는 키 = 제한 없음",
+          "properties": {
+            "track": { "enum": ["lts", "weekly"] },
+            "edition": { "enum": ["ee", "ce"] },
+            "goModuleMajor": { "type": "integer", "minimum": 1 }
+          }
+        },
+        "patched": { "type": ["string", "null"], "maxLength": 64 },
+        "source": { "enum": ["osv", "ghsa-repo", "gitlab-cna", "cve-org", "nvd"] }
+      }
+    }
+  },
+  "examples": [
+    {
+      "eventId": "5d0c7a2e-1f3b-4c6d-8e9f-0a1b2c3d4e5f",
+      "occurredAt": "2026-12-01T03:10:00Z",
+      "change": "new",
+      "advisory": {
+        "subject": "argocd",
+        "advisoryId": "GHSA-j6cw-g6p4-7hch",
+        "aliases": [],
+        "summary": "Example summary from the advisory title",
+        "severity": "high",
+        "url": "https://github.com/advisories/GHSA-j6cw-g6p4-7hch",
+        "publishedAt": "2026-11-18T00:00:00Z",
+        "modifiedAt": "2026-11-20T00:00:00Z",
+        "rangeStatus": "OK",
+        "intervals": [
+          { "conds": [{ "op": ">=", "version": "2.11.0" }, { "op": "<=", "version": "2.14.21" }], "qualifier": { "goModuleMajor": 2 }, "patched": null, "source": "osv" },
+          { "conds": [{ "op": ">=", "version": "3.0.0" }, { "op": "<", "version": "3.3.15" }], "qualifier": { "goModuleMajor": 3 }, "patched": "3.3.15", "source": "osv" },
+          { "conds": [{ "op": "=", "version": "3.6.0-rc1" }], "qualifier": { "goModuleMajor": 3 }, "patched": "3.6.0-rc2", "source": "osv" }
+        ]
+      }
+    }
+  ]
+}

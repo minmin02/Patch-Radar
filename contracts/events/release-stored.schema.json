@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/minmin02/Patch-Radar/contracts/events/release-stored.schema.json",
+  "title": "release.stored",
+  "description": "release-svc가 릴리스를 새로 저장(insert)했을 때만 커밋 후 발행. 내용 갱신이나 중복 이벤트에는 발행하지 않는다. Redis Stream 'release.stored'에 필드 'payload'로 JSON 문자열을 넣는다. 소비자는 (tool, releaseKey)로 멱등 처리. 본문이 필요하면 GET /api/releases/{releaseId}.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["eventId", "occurredAt", "releaseId", "tool", "releaseKey", "version", "title", "url", "publishedAt", "security", "source"],
+  "properties": {
+    "eventId": { "type": "string", "format": "uuid" },
+    "occurredAt": { "type": "string", "format": "date-time" },
+    "releaseId": { "type": "integer", "format": "int64", "description": "release-api의 릴리스 id" },
+    "tool": {
+      "enum": ["gitlab", "gitea", "jenkins", "sonarqube", "harbor", "argocd", "dependency-track", "k3s", "kubernetes"]
+    },
+    "releaseKey": { "type": "string", "minLength": 1, "maxLength": 512 },
+    "version": { "type": ["string", "null"], "maxLength": 64 },
+    "title": { "type": "string", "minLength": 1, "maxLength": 512 },
+    "url": { "type": "string", "format": "uri" },
+    "publishedAt": { "type": "string", "format": "date-time" },
+    "security": { "type": "boolean" },
+    "source": { "enum": ["github", "rss"] }
+  },
+  "examples": [
+    {
+      "eventId": "9b2e4f10-6c7d-4e8a-a1b2-c3d4e5f60718",
+      "occurredAt": "2026-12-01T03:00:05Z",
+      "releaseId": 414,
+      "tool": "k3s",
+      "releaseKey": "v1.37.2+k3s1",
+      "version": "1.37.2+k3s1",
+      "title": "v1.37.2+k3s1",
+      "url": "https://github.com/k3s-io/k3s/releases/tag/v1.37.2%2Bk3s1",
+      "publishedAt": "2026-11-20T18:00:00Z",
+      "security": false,
+      "source": "github"
+    }
+  ]
+}
