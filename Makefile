@@ -1,6 +1,6 @@
 # 공통 명령. 사람과 에이전트 모두 이 명령만 쓴다.
 #   make test SERVICE=collector-svc   (SERVICE 생략 시 전체)
-JAVA_SERVICES := collector-svc release-svc
+JAVA_SERVICES := collector-svc release-svc vuln-svc relation-svc
 SERVICE ?= all
 
 .PHONY: infra up down logs test lint
@@ -25,11 +25,11 @@ test: infra
 ifeq ($(SERVICE),all)
 	@for s in $(JAVA_SERVICES); do (cd services/$$s && ./gradlew test) || exit 1; done
 	$(SUMMARY_TEST)
-	cd web && npm ci && npm run build
+	cd web && npm ci && npm run build && npm test
 else ifeq ($(SERVICE),summary-svc)
 	$(SUMMARY_TEST)
 else ifeq ($(SERVICE),web)
-	cd web && npm ci && npm run build
+	cd web && npm ci && npm run build && npm test
 else
 	cd services/$(SERVICE) && ./gradlew test
 endif

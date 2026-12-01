@@ -57,14 +57,36 @@ services:
       RELEASE_API_URL: http://release-svc:8080
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}   # .env에서 읽음. 없으면 요약만 503
       GEMINI_MODEL: ${GEMINI_MODEL:-}       # 비우면 서비스 기본 모델
+      VULN_API_URL: http://vuln-svc:8083
+      RELATION_API_URL: http://relation-svc:8084
     ports: ["8082:8082"]
     depends_on:
       postgres: { condition: service_healthy }
 
+  vuln-svc:   # 서비스명은 web/nginx.conf upstream과 일치
+    build: services/vuln-svc
+    environment:
+      <<: *db-env
+      GITHUB_TOKEN: ${GITHUB_TOKEN:-}   # .env에서 읽음
+    ports: ["8083:8083"]
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+
+  relation-svc:
+    build: services/relation-svc
+    environment:
+      <<: *db-env
+      RELEASE_API_URL: http://release-svc:8080
+    ports: ["8084:8084"]
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+
   web:
     build: web
     ports: ["3000:80"]
-    depends_on: [release-svc, summary-svc]
+    depends_on: [release-svc, summary-svc, vuln-svc, relation-svc]
 
 volumes:
   pgdata:

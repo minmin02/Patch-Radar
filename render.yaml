@@ -10,6 +10,7 @@ services:
     name: patchradar-collector
     runtime: docker
     plan: free
+    autoDeployTrigger: checksPass   # CI(ci.yml) 통과한 커밋만 배포
     region: ohio   # Neon·Upstash와 같은 us-east-2
     rootDir: services/collector-svc
     healthCheckPath: /actuator/health
@@ -35,6 +36,7 @@ services:
     name: patchradar-release
     runtime: docker
     plan: free
+    autoDeployTrigger: checksPass   # CI(ci.yml) 통과한 커밋만 배포
     region: ohio   # Neon·Upstash와 같은 us-east-2
     rootDir: services/release-svc
     healthCheckPath: /actuator/health
@@ -55,9 +57,62 @@ services:
         sync: false
 
   - type: web
+    name: patchradar-vuln
+    runtime: docker
+    plan: free
+    autoDeployTrigger: checksPass   # CI(ci.yml) 통과한 커밋만 배포
+    region: ohio   # Neon·Upstash와 같은 us-east-2
+    rootDir: services/vuln-svc
+    healthCheckPath: /actuator/health
+    envVars:
+      - key: PORT
+        value: "8083"
+      - key: JAVA_TOOL_OPTIONS
+        value: -XX:MaxRAMPercentage=75
+      - key: SPRING_DATASOURCE_HIKARI_CONNECTIONINITSQL   # Neon 프록시가 JDBC currentSchema를 반영하지 않아 연결마다 지정
+        value: SET search_path TO vuln
+      - key: SPRING_DATASOURCE_URL   # jdbc:postgresql://<neon-host>/<db>?sslmode=require&currentSchema=vuln
+        sync: false
+      - key: DB_USER
+        sync: false
+      - key: DB_PASSWORD
+        sync: false
+      - key: SPRING_DATA_REDIS_URL   # rediss://default:<password>@<upstash-host>:6379
+        sync: false
+      - key: GITHUB_TOKEN   # 비우면 무인증(IP당 60회/시간)
+        sync: false
+
+  - type: web
+    name: patchradar-relation
+    runtime: docker
+    plan: free
+    autoDeployTrigger: checksPass   # CI(ci.yml) 통과한 커밋만 배포
+    region: ohio   # Neon·Upstash와 같은 us-east-2
+    rootDir: services/relation-svc
+    healthCheckPath: /actuator/health
+    envVars:
+      - key: PORT
+        value: "8084"
+      - key: JAVA_TOOL_OPTIONS
+        value: -XX:MaxRAMPercentage=75
+      - key: SPRING_DATASOURCE_HIKARI_CONNECTIONINITSQL   # Neon 프록시가 JDBC currentSchema를 반영하지 않아 연결마다 지정
+        value: SET search_path TO relation
+      - key: SPRING_DATASOURCE_URL   # jdbc:postgresql://<neon-host>/<db>?sslmode=require&currentSchema=relation
+        sync: false
+      - key: DB_USER
+        sync: false
+      - key: DB_PASSWORD
+        sync: false
+      - key: SPRING_DATA_REDIS_URL   # rediss://default:<password>@<upstash-host>:6379
+        sync: false
+      - key: RELEASE_API_URL   # 백필·k3s 본문 조회
+        value: https://patchradar-release.onrender.com
+
+  - type: web
     name: patchradar-summary
     runtime: docker
     plan: free
+    autoDeployTrigger: checksPass   # CI(ci.yml) 통과한 커밋만 배포
     region: ohio   # Neon·Upstash와 같은 us-east-2
     rootDir: services/summary-svc
     healthCheckPath: /actuator/health
@@ -66,6 +121,10 @@ services:
         value: "8082"
       - key: RELEASE_API_URL
         value: https://patchradar-release.onrender.com
+      - key: VULN_API_URL   # 관계 설명(ADR-009) 입력
+        value: https://patchradar-vuln.onrender.com
+      - key: RELATION_API_URL
+        value: https://patchradar-relation.onrender.com
       - key: PGSSLMODE   # libpq가 읽는다. Neon은 TLS 필수
         value: require
       - key: DB_HOST
@@ -84,13 +143,26 @@ services:
   - type: web
     name: patchradar-web
     runtime: static
+    autoDeployTrigger: checksPass   # CI(ci.yml) 통과한 커밋만 배포
     rootDir: web
     buildCommand: npm ci && npm run build
     staticPublishPath: dist
-    routes:   # 위에서부터 먼저 맞는 규칙 적용. nginx.conf의 라우팅과 같은 순서
+    routes:   # 위에서부터 먼저 맞는 규칙 적용. contracts/domain.md "공개 경로" 표·nginx.conf와 같은 순서
       - type: rewrite
         source: /api/releases/*/summary
         destination: https://patchradar-summary.onrender.com/api/releases/*/summary
+      - type: rewrite
+        source: /api/explanations
+        destination: https://patchradar-summary.onrender.com/api/explanations
+      - type: rewrite
+        source: /api/vulns
+        destination: https://patchradar-vuln.onrender.com/api/vulns
+      - type: rewrite
+        source: /api/vulns/*
+        destination: https://patchradar-vuln.onrender.com/api/vulns/*
+      - type: rewrite
+        source: /api/relations
+        destination: https://patchradar-relation.onrender.com/api/relations
       - type: rewrite
         source: /api/*
         destination: https://patchradar-release.onrender.com/api/*
