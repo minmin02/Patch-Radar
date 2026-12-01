@@ -203,6 +203,7 @@ class ReleaseSvcTests {
         assertEquals(20, all.get("size").asInt());
         assertEquals("Argo Two", all.get("items").get(0).get("title").asString());
         assertEquals("Harbor 100%", all.get("items").get(1).get("title").asString());
+        assertEquals("v2", all.get("items").get(0).get("releaseKey").asString());
 
         assertEquals(2, getJson("/api/releases?tool=argocd").get("total").asInt());
         assertEquals(3, getJson("/api/releases?tool=argocd&tool=harbor").get("total").asInt());
@@ -219,12 +220,14 @@ class ReleaseSvcTests {
         long id = all.get("items").get(0).get("id").asLong();
         assertEquals("plain", getJson("/api/releases/" + id).get("body").asString());
         assertEquals("markdown", getJson("/api/releases/" + id).get("bodyFormat").asString());
+        assertEquals("v2", getJson("/api/releases/" + id).get("releaseKey").asString());
 
         JsonNode tools = getJson("/api/tools");
         assertEquals(9, tools.size());
         for (JsonNode t : tools) {
             if (t.get("id").asString().equals("argocd")) {
                 assertEquals("Argo Two", t.get("latest").get("title").asString());
+                assertEquals("v2", t.get("latest").get("releaseKey").asString());
             }
             if (t.get("id").asString().equals("k3s")) {
                 assertTrue(t.get("latest").isNull());

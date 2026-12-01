@@ -19,7 +19,7 @@ public class ReleaseStore {
 
     public record Filter(List<String> tools, Instant from, Instant to, String q, Boolean security) {}
 
-    private static final String COLS = "id, tool, version, title, url, published_at, security, body, body_format";
+    private static final String COLS = "id, tool, release_key, version, title, url, published_at, security, body, body_format";
 
     private final JdbcClient jdbc;
 
@@ -107,7 +107,7 @@ public class ReleaseStore {
     }
 
     private static Release map(ResultSet rs) throws SQLException {
-        return new Release(rs.getLong("id"), rs.getString("tool"), rs.getString("version"), rs.getString("title"),
+        return new Release(rs.getLong("id"), rs.getString("tool"), rs.getString("release_key"), rs.getString("version"), rs.getString("title"),
                 rs.getString("url"), rs.getObject("published_at", OffsetDateTime.class).toInstant(),
                 rs.getBoolean("security"), rs.getString("body"), rs.getString("body_format"));
     }
