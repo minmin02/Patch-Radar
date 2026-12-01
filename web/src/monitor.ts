@@ -2,7 +2,7 @@
 // 판정 자체는 engine/stack.ts(analyzeStack)가 한다. 여기서는 재구현하지 않는다.
 // ADR-007: 스택·버전·스냅샷은 브라우저(localStorage·파일)에만 둔다. 이 모듈은 네트워크를 쓰지 않는다.
 import type { StackEntry, StackResult } from './engine/stack.ts'
-import type { Reason, Verdict } from './engine/version.ts'
+import type { Verdict } from './engine/version.ts'
 
 export interface StackRow { subject: string; version: string; edition?: 'ee' | 'ce' }
 
@@ -16,17 +16,8 @@ export const COMPONENTS = [
 ]
 const SUBJECT_RE = /^[a-z0-9][a-z0-9-]{0,63}$/
 
-export const VERDICT_KO: Record<Verdict, string> = { AFFECTED: '영향 있음', NOT_AFFECTED: '영향 없음', UNKNOWN: '판정 불가' }
-export const REASON_KO: Record<Reason, string> = {
-  UNPARSABLE: '버전 형식을 해석할 수 없음',
-  PARTIAL_VERSION: '버전이 부분적이라(예: 19.6) 영향 경계에 걸침. 패치 번호까지 입력하세요',
-  MISSING_EDITION: '에디션(EE/CE)을 입력해야 판정 가능',
-  PATCH_GAP: '영향 범위 상한과 첫 수정 버전 사이 틈에 있음',
-  TRACK_MISMATCH: '지원하지 않는 제품 트랙(SonarQube Server 연도 버전)',
-  NO_RANGE_DATA: '공지에 영향 버전 범위 데이터가 없음',
-  NO_SOURCE: '이 대상의 취약점 수집 소스가 없음',
-  RELATION_UNKNOWN: '이 버전에 내장된 구성요소 버전을 모름',
-}
+// 문구는 보고서와 같은 것을 쓴다(domain.md "판정 불가 (④)")
+export { REASON_KO, VERDICT_KO } from './engine/report.ts'
 
 /** 화면 입력 → 엔진 입력. gitlab 에디션은 버전 끝 `-ee`/`-ce`로 붙인다(domain.md "버전 정규화" 3단계). */
 export function toEngineStack(rows: StackRow[]): StackEntry[] {
