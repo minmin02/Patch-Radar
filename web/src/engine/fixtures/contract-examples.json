@@ -1,0 +1,73 @@
+{
+  "_source": "contracts/openapi/vuln-api.yaml (listAdvisories, getCoverage), relation-api.yaml (listRelations) 응답 예시를 그대로 옮김",
+  "vulns": {
+    "generatedAt": "2026-12-01T03:15:00Z",
+    "items": [
+      {
+        "subject": "jenkins",
+        "advisoryId": "GHSA-g28p-6mcc-v4rv",
+        "aliases": ["CVE-2026-53439"],
+        "summary": "Example summary from the advisory title",
+        "severity": "medium",
+        "url": "https://github.com/advisories/GHSA-g28p-6mcc-v4rv",
+        "publishedAt": "2026-11-04T00:00:00Z",
+        "modifiedAt": "2026-11-05T00:00:00Z",
+        "rangeStatus": "OK",
+        "intervals": [
+          { "conds": [{ "op": "<", "version": "2.555.3" }], "qualifier": {}, "patched": "2.555.3", "source": "osv" },
+          { "conds": [{ "op": ">=", "version": "2.556" }, { "op": "<", "version": "2.568" }], "qualifier": {}, "patched": "2.568", "source": "osv" }
+        ]
+      },
+      {
+        "subject": "containerd",
+        "advisoryId": "GHSA-xxxx-xxxx-xxxx",
+        "aliases": [],
+        "summary": "Advisory whose range string failed strict parsing",
+        "severity": null,
+        "url": "https://github.com/containerd/containerd/security/advisories/GHSA-xxxx-xxxx-xxxx",
+        "publishedAt": "2026-10-01T00:00:00Z",
+        "modifiedAt": "2026-10-01T00:00:00Z",
+        "rangeStatus": "NO_RANGE",
+        "intervals": []
+      }
+    ]
+  },
+  "coverage": [
+    { "subject": "argocd", "status": "COVERED", "sources": ["osv", "ghsa-repo"], "lastSyncedAt": "2026-12-01T03:00:00Z" },
+    { "subject": "sonarqube", "status": "NO_SOURCE", "sources": [], "lastSyncedAt": null }
+  ],
+  "relations": {
+    "generatedAt": "2026-12-01T03:20:00Z",
+    "items": [
+      {
+        "tool": "k3s", "version": "1.37.2+k3s1", "relation": "embeds", "target": "etcd",
+        "targetVersion": "3.7.1", "targetVersionRaw": "v3.7.1-k3s3", "isFork": true,
+        "purl": "pkg:golang/go.etcd.io/etcd/server/v3@3.7.1", "strength": null, "condition": null,
+        "mechanism": [], "blastRadius": [], "method": "auto", "note": null,
+        "sourceUrls": ["https://github.com/k3s-io/k3s/releases/tag/v1.37.2%2Bk3s1"], "updatedAt": "2026-12-01T03:01:00Z"
+      },
+      {
+        "tool": "k3s", "version": "1.37.2+k3s1", "relation": "embeds", "target": "kubernetes",
+        "targetVersion": "1.37.2", "targetVersionRaw": "v1.37.2", "isFork": false,
+        "purl": null, "strength": null, "condition": null,
+        "mechanism": [], "blastRadius": [], "method": "auto", "note": null,
+        "sourceUrls": ["https://github.com/k3s-io/k3s/releases/tag/v1.37.2%2Bk3s1"], "updatedAt": "2026-12-01T03:01:00Z"
+      },
+      {
+        "tool": "argocd", "version": ">= 3.6.0, < 3.7.0", "relation": "supports", "target": "kubernetes",
+        "targetVersion": ">= 1.34.0, < 1.38.0", "targetVersionRaw": null, "isFork": false,
+        "purl": null, "strength": "tested", "condition": null,
+        "mechanism": [], "blastRadius": [], "method": "auto", "note": null,
+        "sourceUrls": ["https://raw.githubusercontent.com/argoproj/argo-cd/v3.6.3/docs/operator-manual/tested-kubernetes-versions.md"], "updatedAt": "2026-12-01T03:01:00Z"
+      },
+      {
+        "tool": "argocd", "version": "*", "relation": "integrates", "target": "kubernetes",
+        "targetVersion": null, "targetVersionRaw": null, "isFork": false,
+        "purl": null, "strength": null, "condition": null,
+        "mechanism": ["cluster_credential"], "blastRadius": ["credential_share"], "method": "manual",
+        "note": "관리 대상 클러스터 자격증명 보유",
+        "sourceUrls": ["https://argo-cd.readthedocs.io/en/stable/operator-manual/declarative-setup/"], "updatedAt": "2026-12-01T00:00:00Z"
+      }
+    ]
+  }
+}
