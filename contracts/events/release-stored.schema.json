@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/minmin02/Patch-Radar/contracts/events/release-stored.schema.json",
   "title": "release.stored",
-  "description": "release-svc가 릴리스를 새로 저장(insert)했을 때만 커밋 후 발행. 내용 갱신이나 중복 이벤트에는 발행하지 않는다. Redis Stream 'release.stored'에 필드 'payload'로 JSON 문자열을 넣는다. 소비자는 (tool, releaseKey)로 멱등 처리. 본문이 필요하면 GET /api/releases/{releaseId}.",
+  "description": "release-svc가 릴리스를 새로 저장(insert)했을 때 커밋 후 발행. 내용 갱신이나 중복 이벤트에는 발행하지 않는다. at-least-once: 발행 후 발행 완료 기록 전에 실패하면 재전달 때 같은 릴리스를 다시 발행한다(eventId는 다름). 소비자는 eventId가 아니라 (tool, releaseKey)로 멱등 처리한다. Redis Stream 'release.stored'에 필드 'payload'로 JSON 문자열을 넣고 XADD MAXLEN ~ 10000으로 근사 trim한다(오래 밀린 소비자는 release-api로 백필). 본문이 필요하면 GET /api/releases/{releaseId}.",
   "type": "object",
   "additionalProperties": false,
   "required": ["eventId", "occurredAt", "releaseId", "tool", "releaseKey", "version", "title", "url", "publishedAt", "security", "source"],

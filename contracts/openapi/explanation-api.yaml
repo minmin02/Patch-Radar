@@ -1,0 +1,125 @@
+openapi: 3.1.0
+info:
+  title: Patch Radar summary-svc 관계 설명 API
+  version: 0.1.0
+  description: >-
+    공지가 관계(direct·embeds·integrates)를 통해 도구에 왜 영향을 줄 수 있는지 LLM이 한국어로 설명하고 캐시한다.
+    summary-svc가 처리한다(로컬 포트 8082, 공개 경로는 같은 호스트의 /api 아래). 키는 공개 값뿐이고
+    사용자 버전·스택은 받지 않는다(ADR-007, ADR-009). 규칙은 contracts/domain.md "관계 설명".
+servers:
+  - url: http://localhost:8082
+paths:
+  /api/explanations:
+    parameters:
+      - { name: subject, in: query, required: true, description: 공지 대상 id (vuln-api Advisory.subject), schema: { $ref: "#/components/schemas/SubjectId" } }
+      - { name: advisoryId, in: query, required: true, description: vuln-api Advisory.advisoryId (GHSA·CVE·GO ID), schema: { $ref: "#/components/schemas/AdvisoryId" } }
+      - { name: relation, in: query, required: true, schema: { $ref: "#/components/schemas/ExplainRelation" } }
+      - { name: tool, in: query, required: true, description: 영향을 받는 도구 id, schema: { $ref: "#/components/schemas/ToolId" } }
+      - { name: target, in: query, required: true, description: "관계 대상 id. direct는 tool과 같음, embeds는 subject와 같음, integrates는 영향이 번지는 도구", schema: { $ref: "#/components/schemas/SubjectId" } }
+    get:
+      summary: 캐시된 설명 조회 (LLM 호출 없음)
+      description: >-
+        현재 입력(content_hash)과 현재 prompt_version에 대한 캐시가 있으면 200.
+        공지·관계 행이 없으면 404 `NOT_FOUND`, 있지만 설명이 없으면 404 `EXPLANATION_NOT_FOUND`.
+        vuln-api·relation-api 조회가 실패하면 502 `LLM_FAILED`.
+      operationId: getExplanation
+      responses:
+        "200":
+          description: OK (cached=true)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Explanation" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "502": { $ref: "#/components/responses/BadGateway" }
+    post:
+      summary: 설명 생성 (캐시가 있으면 그대로 반환)
+      description: >-
+        요청 본문 없음. 캐시가 있으면 200(cached=true), 없으면 생성 후 200(cached=false).
+        새 생성(캐시 미스)에만 전역 분당 한도를 적용한다(요약 생성과 같은 카운터 `SUMMARY_RATE_PER_MIN`).
+        같은 키 동시 요청은 한 번만 생성한다.
+      operationId: createExplanation
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Explanation" }
+              example:
+                subject: containerd
+                advisoryId: GHSA-xxxx-xxxx-xxxx
+                relation: embeds
+                tool: k3s
+                target: containerd
+                explanation: "## 영향 경로\n- k3s 바이너리는 containerd를 내장한다. ...\n\n## 확인할 점\n- 사용 중인 k3s 릴리스의 내장 containerd 버전이 `\"< 2.1.5\"` 범위에 드는지 확인한다. ..."
+                model: gemini-3.5-flash
+                cached: false
+                createdAt: "2026-12-01T03:30:00Z"
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "502": { $ref: "#/components/responses/BadGateway" }
+        "503": { $ref: "#/components/responses/ServiceUnavailable" }
+components:
+  schemas:
+    ToolId:
+      enum: [gitlab, gitea, jenkins, sonarqube, harbor, argocd, dependency-track, k3s, kubernetes]
+    SubjectId:
+      type: string
+      pattern: "^[a-z0-9][a-z0-9-]{0,63}$"
+      description: 도구 id 또는 구성요소 id (contracts/domain.md "대상")
+    AdvisoryId:
+      type: string
+      pattern: "^(GHSA|CVE|GO)-[A-Za-z0-9-]{1,64}$"
+    ExplainRelation:
+      enum: [direct, embeds, integrates]
+      description: supports는 취약점을 전파하지 않으므로 없다
+    Explanation:
+      type: object
+      required: [subject, advisoryId, relation, tool, target, explanation, model, cached, createdAt]
+      properties:
+        subject: { $ref: "#/components/schemas/SubjectId" }
+        advisoryId: { $ref: "#/components/schemas/AdvisoryId" }
+        relation: { $ref: "#/components/schemas/ExplainRelation" }
+        tool: { $ref: "#/components/schemas/ToolId" }
+        target: { $ref: "#/components/schemas/SubjectId" }
+        explanation: { type: string, description: "한국어 Markdown. 섹션 `## 영향 경로`, `## 확인할 점` (contracts/domain.md)" }
+        model: { type: string, examples: [gemini-3.5-flash] }
+        cached: { type: boolean, description: 캐시에서 반환했으면 true, 이번 요청에서 생성했으면 false }
+        createdAt: { type: string, format: date-time, description: 설명 생성 시각 }
+    Error:
+      type: object
+      required: [code, message]
+      properties:
+        code: { type: string }
+        message: { type: string }
+  responses:
+    BadRequest:
+      description: "파라미터 누락·형식 위반 또는 관계 조건 위반(예: direct인데 subject ≠ tool). code `BAD_REQUEST`"
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    NotFound:
+      description: "없음. code: 공지 또는 관계 행 없음 `NOT_FOUND`, 설명 없음 `EXPLANATION_NOT_FOUND`(getExplanation만)"
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    TooManyRequests:
+      description: "새 생성 한도 초과(LLM 공급자 한도 초과 포함). code `RATE_LIMITED`"
+      headers:
+        Retry-After:
+          description: 다시 시도할 때까지 기다릴 초
+          schema: { type: integer, minimum: 1 }
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    BadGateway:
+      description: "LLM 호출 실패·거절·출력 잘림, 또는 vuln-api·relation-api 조회 실패. code `LLM_FAILED`"
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    ServiceUnavailable:
+      description: "LLM API 키(`GEMINI_API_KEY`) 미설정. code `LLM_NOT_CONFIGURED`"
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }

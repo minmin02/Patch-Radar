@@ -162,6 +162,19 @@ DevOpsit이 연동하는 외부 OSS(GitLab, Jenkins, ArgoCD 등)의 **공식 패
 - **감수하는 비용**: 서비스가 둘 늘어난다(Render 무료 시간 한도 공유, rewrite 경로 추가). 저장소 빌드 파일 경로가 바뀌면 embeds 추출이 깨진다(`UNKNOWN`으로 남기고 고친다). 포크 구성요소는 upstream 버전 기준이라 과대 탐지가 가능하다(화면에 표시). 저장소 공지 품질 문제로 일부 공지는 `UNKNOWN`이 된다.
 - **검증**: R3 테스트 벡터 56개가 브라우저 판정 엔진에서 통과하고, collector-svc·summary-svc 코드 변경 0으로 붙으면 이 결정이 맞았다고 본다.
 
+
+### ADR-009: 관계 설명(LLM)은 공개 키 단위로만 생성한다
+
+- **상황**: 스택 판정 화면(W3)에서 "이 공지가 내장·연동 관계를 통해 왜 내 도구에 닿는가"를 설명하면 판정 결과를 이해하기 쉽다. 사용자 버전을 넣으면 더 구체적이지만 ADR-007을 깬다.
+- **결정**:
+  - summary-svc에 `GET`·`POST /api/explanations`를 둔다. 키는 공개 값 `(subject, advisoryId, relation, tool, target)`뿐이고 버전·스택은 받지 않는다. 입력은 vuln-api 공지와 relation-api 관계 행(공개 데이터)이다.
+  - 캐시 키에 `content_hash`와 `prompt_version`(요약과 별개, `e1`)을 넣는다. 생성 한도는 요약과 같은 전역 분당 카운터를 쓴다.
+  - web은 사용자가 버튼을 누를 때만 요청하고, 판정 결과에 따라 자동 요청하지 않는다. 버튼은 판정과 무관하게 모든 항목에 둔다.
+  - 규칙은 `contracts/domain.md` "관계 설명", 형식은 `contracts/openapi/explanation-api.yaml`.
+- **근거**: 공개 키 단위라 사용자 사이에 캐시가 공유되어 LLM 호출이 적다. 새 서비스를 만들지 않고 기존 LLM 설정·한도·오류 규칙을 재사용한다.
+- **감수하는 비용**: 설명이 버전 일반적이라 "내 버전이 범위에 드는가"는 판정 엔진 결과와 함께 봐야 한다. 클릭한 (도구, 공지) 조합은 서버 접근 로그에 남을 수 있다(버전은 남지 않음). 판정과 무관한 버튼 배치로 클릭이 곧 "영향 있음"을 뜻하지 않게 한다.
+- **재검토 조건**: 버전을 넣은 개인화 설명이 필요해지면 브라우저 측 LLM 등 ADR-007을 지키는 방법을 새 ADR로 검토한다.
+
 ---
 
 ## 5. 시스템 아키텍처
@@ -226,6 +239,7 @@ DevOpsit이 연동하는 외부 OSS(GitLab, Jenkins, ArgoCD 등)의 **공식 패
 | `GET /api/tools`                             | 도구 목록과 도구별 최신 버전             |
 | `GET /api/releases/stream`                   | SSE: 새 릴리스 push (비활성화, ADR-006) |
 | `GET`·`POST /api/releases/{id}/summary`      | 핵심요약 조회·생성 (summary-svc가 처리) |
+| `GET`·`POST /api/explanations?subject=&advisoryId=&relation=&tool=&target=` | 관계 설명 조회·생성 (summary-svc, ADR-009) |
 
 
 ### 기술 스택

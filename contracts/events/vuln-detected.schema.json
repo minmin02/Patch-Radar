@@ -19,7 +19,7 @@
       "required": ["subject", "advisoryId", "aliases", "summary", "severity", "url", "publishedAt", "modifiedAt", "rangeStatus", "intervals"],
       "properties": {
         "subject": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,63}$", "description": "도구 id 또는 구성요소 id (domain.md 대상)" },
-        "advisoryId": { "type": "string", "minLength": 1, "maxLength": 64, "description": "GHSA ID, 없으면 CVE ID" },
+        "advisoryId": { "type": "string", "minLength": 1, "maxLength": 64, "description": "GHSA ID, 없으면 CVE ID, 둘 다 없으면 OSV GO ID" },
         "aliases": { "type": "array", "items": { "type": "string", "maxLength": 64 } },
         "summary": { "type": "string", "maxLength": 1000 },
         "severity": { "enum": ["critical", "high", "medium", "low", null] },
@@ -58,7 +58,7 @@
             "goModuleMajor": { "type": "integer", "minimum": 1 }
           }
         },
-        "patched": { "type": ["string", "null"], "maxLength": 64 },
+        "patched": { "type": ["string", "null"], "maxLength": 64, "description": "이 구간의 첫 수정 버전. 소스에 없으면 null(CVE JSON 5 소스는 항상 null)" },
         "source": { "enum": ["osv", "ghsa-repo", "gitlab-cna", "cve-org", "nvd"] }
       }
     }

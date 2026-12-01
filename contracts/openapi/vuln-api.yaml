@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Patch Radar vuln-svc API
-  version: 0.1.0
+  version: 0.1.1
   description: >-
     도구·구성요소의 공개 취약점 공지와 정규화된 영향 범위(구간 OR). 사용자 버전을 받는 파라미터는 없다(ADR-007).
     판정은 브라우저가 한다. 규칙은 contracts/domain.md "버전 정규화", "범위 모델", "판정", "취약점 수집".
@@ -92,7 +92,7 @@ components:
       required: [subject, advisoryId, aliases, summary, severity, url, publishedAt, modifiedAt, rangeStatus, intervals]
       properties:
         subject: { $ref: "#/components/schemas/SubjectId" }
-        advisoryId: { type: string, description: "GHSA ID, 없으면 CVE ID. 멱등 키 (subject, advisoryId)" }
+        advisoryId: { type: string, description: "GHSA ID, 없으면 CVE ID, 둘 다 없으면 OSV GO ID. 멱등 키 (subject, advisoryId)" }
         aliases: { type: array, items: { type: string } }
         summary: { type: string }
         severity: { enum: [critical, high, medium, low, null] }
@@ -124,7 +124,7 @@ components:
             track: { enum: [lts, weekly] }
             edition: { enum: [ee, ce] }
             goModuleMajor: { type: integer, minimum: 1 }
-        patched: { type: [string, "null"], description: 이 구간의 첫 수정 버전 }
+        patched: { type: [string, "null"], description: "이 구간의 첫 수정 버전. 소스에 없으면 null(CVE JSON 5 소스 gitlab-cna·cve-org는 항상 null)" }
         source: { enum: [osv, ghsa-repo, gitlab-cna, cve-org, nvd] }
     Coverage:
       type: object

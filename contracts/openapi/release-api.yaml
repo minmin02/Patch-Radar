@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Patch Radar release-svc API
-  version: 0.1.1
+  version: 0.2.0
   description: 수집된 OSS 릴리스 조회와 핵심요약(summary 경로는 summary-svc가 처리). 공개 API이므로 공개 릴리스 정보만 다룬다(contracts/domain.md).
 servers:
   - url: http://localhost:8080
@@ -129,6 +129,14 @@ components:
       properties:
         id: { type: integer, format: int64 }
         tool: { $ref: "#/components/schemas/ToolId" }
+        releaseKey:
+          type: string
+          minLength: 1
+          maxLength: 512
+          description: >-
+            소스 안 릴리스 구분값(contracts/domain.md "릴리스"). 멱등 키 (tool, releaseKey)의 일부.
+            0.2.0에서 추가. release-svc는 항상 채운다. 하위 호환을 위해 required에는 넣지 않으며,
+            없으면 소비자는 url에서 대신 구한다(relation-svc "백필").
         version: { type: [string, "null"] }
         title: { type: string }
         url: { type: string, format: uri }
