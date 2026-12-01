@@ -112,6 +112,7 @@ export interface Advisory {
   advisoryId: string
   aliases: string[]
   summary: string
+  cwes?: string[] // vuln-api 0.2.0. 없으면 빈 배열로 본다
   severity: 'critical' | 'high' | 'medium' | 'low' | null
   url: string
   publishedAt: string
@@ -124,7 +125,8 @@ export type Relation = EngineRelation & { sourceUrls: string[]; strength: string
 const qs = (name: string, vs: string[]) => vs.map((v) => `${name}=${encodeURIComponent(v)}`).join('&')
 
 export const listVulns = (subjects: string[]) =>
-  subjects.length ? get<{ items: Advisory[] }>(`/api/vulns?${qs('subject', subjects)}`).then((r) => r.items) : Promise.resolve([])
+  subjects.length ? get<{ generatedAt: string; items: Advisory[] }>(`/api/vulns?${qs('subject', subjects)}`)
+    : Promise.resolve({ generatedAt: new Date().toISOString(), items: [] as Advisory[] })
 export const getCoverage = () => get<Coverage[]>('/api/vulns/coverage')
 export const listRelations = (tools: string[]) =>
   tools.length ? get<{ items: Relation[] }>(`/api/relations?${qs('tool', tools)}`).then((r) => r.items) : Promise.resolve([])

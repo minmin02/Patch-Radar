@@ -95,3 +95,8 @@ pre.body { white-space: pre-wrap; }
 .upgrade { margin: 8px 0; padding: 6px 10px; border-left: 3px solid var(--accent); background: var(--card); }
 .explain { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; font-size: .85rem; }
 .explain .summary { flex-basis: 100%; }
+/* 보고서(ReportView): 긴 목록은 Capped로 잘라 보여 준다 */
+.paths > li { margin-bottom: 8px; }
+.paths ol { margin: 4px 0; padding-left: 1.4rem; }
+details.card { margin: 6px 0; padding: 6px 10px; border: 1px solid var(--border); border-radius: 6px; }
+details.card > summary { cursor: pointer; }
