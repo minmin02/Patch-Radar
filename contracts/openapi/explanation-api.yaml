@@ -85,7 +85,7 @@ components:
         target: { $ref: "#/components/schemas/SubjectId" }
         explanation: { type: string, description: "한국어 Markdown. 섹션 `## 영향 경로`, `## 확인할 점` (contracts/domain.md)" }
         model: { type: string, examples: [gemini-3.5-flash] }
-        cached: { type: boolean, description: 캐시에서 반환했으면 true, 이번 요청에서 생성했으면 false }
+        cached: { type: boolean, description: "캐시에서 반환했으면 true, 이번 요청에서 생성했으면 false" }
         createdAt: { type: string, format: date-time, description: 설명 생성 시각 }
     Error:
       type: object

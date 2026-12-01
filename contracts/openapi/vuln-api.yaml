@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Patch Radar vuln-svc API
-  version: 0.1.1
+  version: 0.2.0
   description: >-
     도구·구성요소의 공개 취약점 공지와 정규화된 영향 범위(구간 OR). 사용자 버전을 받는 파라미터는 없다(ADR-007).
     판정은 브라우저가 한다. 규칙은 contracts/domain.md "버전 정규화", "범위 모델", "판정", "취약점 수집".
@@ -35,6 +35,7 @@ paths:
                     advisoryId: GHSA-g28p-6mcc-v4rv
                     aliases: [CVE-2026-53439]
                     summary: Example summary from the advisory title
+                    cwes: [CWE-79]
                     severity: medium
                     url: https://github.com/advisories/GHSA-g28p-6mcc-v4rv
                     publishedAt: "2026-11-04T00:00:00Z"
@@ -95,6 +96,12 @@ components:
         advisoryId: { type: string, description: "GHSA ID, 없으면 CVE ID, 둘 다 없으면 OSV GO ID. 멱등 키 (subject, advisoryId)" }
         aliases: { type: array, items: { type: string } }
         summary: { type: string }
+        cwes:
+          type: array
+          items: { type: string, pattern: "^CWE-[0-9]{1,5}$" }
+          description: >-
+            0.2.0 추가(선택, 하위 호환). 소스에 있는 CWE id(중복 제거, 오름차순). 소스에 없으면 빈 배열.
+            필드가 없는 응답(0.1.x)은 빈 배열로 본다. 공지 영향 유형 분류에 쓴다(domain.md "보고서").
         severity: { enum: [critical, high, medium, low, null] }
         url: { type: string, format: uri }
         publishedAt: { type: string, format: date-time }
