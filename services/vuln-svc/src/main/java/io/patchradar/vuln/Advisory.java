@@ -4,7 +4,8 @@ import java.util.List;
 import java.util.Map;
 
 /** vuln-api.yaml Advisory = vuln-detected.schema.json $defs.Advisory. 필드 순서가 곧 JSON 순서. */
-public record Advisory(String subject, String advisoryId, List<String> aliases, String summary, String severity,
+public record Advisory(String subject, String advisoryId, List<String> aliases, String summary, List<String> cwes,
+                       String severity,
                        String url, String publishedAt, String modifiedAt, String rangeStatus,
                        List<Interval> intervals) {
 

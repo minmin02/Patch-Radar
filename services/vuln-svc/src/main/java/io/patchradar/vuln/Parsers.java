@@ -66,8 +66,8 @@ public final class Parsers {
                 }
                 String url = ghsa ? "https://github.com/advisories/" + id : "https://osv.dev/vulnerability/" + id;
                 String published = v.path("published").asString(v.path("modified").asString());
-                Advisory a = advisory(s.id(), id, summary, sev, url, published, v.path("modified").asString(published),
-                        noRange ? null : ivs);
+                Advisory a = advisory(s.id(), id, summary, cwes(v.path("database_specific").path("cwe_ids")), sev, url,
+                        published, v.path("modified").asString(published), noRange ? null : ivs);
                 out.add(new Rec((ghsa ? 0 : 1) + (noRange ? 10 : 0), ids, a));
             } catch (RuntimeException e) {
                 log.warn("skip osv {} {}: {}", s.id(), id, e.toString());
@@ -193,7 +193,8 @@ public final class Parsers {
                     ids.add(a.path("cve_id").asString());
                 }
                 Advisory adv = advisory(s.id(), ghsa, a.path("summary").asString(""),
-                        severity(a.path("severity").asString("")), a.path("html_url").asString(""),
+                        cwes(a.path("cwes").findValues("cwe_id")), severity(a.path("severity").asString("")),
+                        a.path("html_url").asString(""),
                         a.path("published_at").asString(), a.path("updated_at").asString(a.path("published_at").asString()),
                         noRange ? null : ivs);
                 out.add(new Rec(2 + (noRange ? 10 : 0), ids, adv));
@@ -378,7 +379,7 @@ public final class Parsers {
         if (url == null || url.isBlank()) {
             url = "https://www.cve.org/CVERecord?id=" + id;
         }
-        return advisory(subject, id, summary, sev, url, published,
+        return advisory(subject, id, summary, cwes(cna.path("problemTypes").findValues("cweId")), sev, url, published,
                 meta.path("dateUpdated").asString(published), ivs == null || ivs.isEmpty() ? null : ivs);
     }
 
@@ -429,7 +430,8 @@ public final class Parsers {
             String severity = g.stream().map(r -> r.adv().severity()).filter(x -> x != null).findFirst().orElse(null);
             String summary = g.stream().map(r -> r.adv().summary()).filter(x -> !x.isBlank()).findFirst().orElse("");
             Advisory a = p.adv();
-            out.add(new Advisory(a.subject(), id, List.copyOf(ids), summary, severity, a.url(), a.publishedAt(),
+            List<String> cwes = cwes(g.stream().flatMap(r -> r.adv().cwes().stream()).toList());
+            out.add(new Advisory(a.subject(), id, List.copyOf(ids), summary, cwes, severity, a.url(), a.publishedAt(),
                     a.modifiedAt(), a.rangeStatus(), a.intervals()));
         }
         return out;
@@ -437,8 +439,20 @@ public final class Parsers {
 
     // ---- 공통 ----
 
-    private static Advisory advisory(String subject, String id, String summary, String severity, String url,
-                                     String published, String modified, List<Interval> ivs) {
+    /** `^CWE-\\d{1,5}$`에 맞는 값만, 중복 제거·번호 오름차순. */
+    static List<String> cwes(Iterable<?> values) {
+        Set<String> out = new TreeSet<>(Comparator.comparingInt((String c) -> Integer.parseInt(c.substring(4))));
+        for (Object v : values) {
+            String c = v instanceof JsonNode n ? n.asString("") : String.valueOf(v);
+            if (c.matches("^CWE-\\d{1,5}$")) {
+                out.add(c);
+            }
+        }
+        return List.copyOf(out);
+    }
+
+    private static Advisory advisory(String subject, String id, String summary, List<String> cwes, String severity,
+                                     String url, String published, String modified, List<Interval> ivs) {
         if (!url.startsWith("https://") && !url.startsWith("http://")) {
             throw new IllegalArgumentException("invalid url " + url);
         }
@@ -446,7 +460,7 @@ public final class Parsers {
         if (summary.length() > MAX_SUMMARY) {
             summary = summary.substring(0, MAX_SUMMARY);
         }
-        return new Advisory(subject, id, List.of(), summary, severity, url, ts(published), ts(modified),
+        return new Advisory(subject, id, List.of(), summary, cwes, severity, url, ts(published), ts(modified),
                 ivs == null ? "NO_RANGE" : "OK", ivs == null ? List.of() : ivs);
     }
 

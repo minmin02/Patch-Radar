@@ -55,15 +55,20 @@ class VulnIntegrationTest {
 
     // vuln-api.yaml listAdvisories 예시 그대로(subject만 테스트용)
     static Advisory jenkinsExample(String severity, String patched) {
+        return jenkinsExample(severity, patched, List.of("CWE-79"));
+    }
+
+    static Advisory jenkinsExample(String severity, String patched, List<String> cwes) {
         return new Advisory(S1, "GHSA-g28p-6mcc-v4rv", List.of("CVE-2026-53439"), "Example summary from the advisory title",
-                severity, "https://github.com/advisories/GHSA-g28p-6mcc-v4rv", "2026-11-04T00:00:00Z",
+                cwes, severity, "https://github.com/advisories/GHSA-g28p-6mcc-v4rv", "2026-11-04T00:00:00Z",
                 "2026-11-05T00:00:00Z", "OK", List.of(
                         new Interval(List.of(new Cond("<", "2.555.3")), Map.of(), patched, "osv"),
                         new Interval(List.of(new Cond(">=", "2.556"), new Cond("<", "2.568")), Map.of(), "2.568", "osv")));
     }
 
     static Advisory noRangeExample() {
-        return new Advisory(S2, "GHSA-xxxx-xxxx-xxxx", List.of(), "Advisory whose range string failed strict parsing", null,
+        return new Advisory(S2, "GHSA-xxxx-xxxx-xxxx", List.of(), "Advisory whose range string failed strict parsing", List.of(),
+                null,
                 "https://github.com/containerd/containerd/security/advisories/GHSA-xxxx-xxxx-xxxx",
                 "2026-10-01T00:00:00Z", "2026-10-01T00:00:00Z", "NO_RANGE", List.of());
     }
@@ -82,7 +87,7 @@ class VulnIntegrationTest {
         assertThat(store.save(jenkinsExample("medium", "2.555.3"))).isNull();
         Advisory summaryOnly = jenkinsExample("medium", "2.555.3");
         summaryOnly = new Advisory(S1, summaryOnly.advisoryId(), summaryOnly.aliases(), "changed summary",
-                summaryOnly.severity(), summaryOnly.url(), summaryOnly.publishedAt(), summaryOnly.modifiedAt(),
+                summaryOnly.cwes(), summaryOnly.severity(), summaryOnly.url(), summaryOnly.publishedAt(), summaryOnly.modifiedAt(),
                 summaryOnly.rangeStatus(), summaryOnly.intervals());
         assertThat(store.save(summaryOnly)).isNull(); // 갱신만, 이벤트 없음
         assertThat(store.save(jenkinsExample("high", "2.555.3"))).isEqualTo("updated");
@@ -94,8 +99,17 @@ class VulnIntegrationTest {
         assertThat(e.propertyNames()).containsExactlyInAnyOrder("eventId", "occurredAt", "change", "advisory");
         assertThat(e.get("change").asString()).isEqualTo("updated");
         assertThat(e.get("advisory").propertyNames()).containsExactlyInAnyOrder("subject", "advisoryId", "aliases",
-                "summary", "severity", "url", "publishedAt", "modifiedAt", "rangeStatus", "intervals");
+                "summary", "cwes", "severity", "url", "publishedAt", "modifiedAt", "rangeStatus", "intervals");
         assertThat(e.get("advisory").get("intervals").get(0).get("patched").asString()).isEqualTo("2.555.4");
+    }
+
+    @Test
+    void cwesOnlyChangeUpdatesWithoutEvent() {
+        assertThat(store.save(jenkinsExample("medium", "2.555.3", List.of()))).isEqualTo("new");
+        assertThat(store.save(jenkinsExample("medium", "2.555.3", List.of("CWE-79", "CWE-862")))).isNull();
+        assertThat(redis.opsForStream().range(KEY, Range.unbounded())).hasSize(1);
+        String data = db.sql("select data from advisory where subject = ?").param(S1).query(String.class).single();
+        assertThat(JSON.readTree(data).get("cwes").toString()).isEqualTo("[\"CWE-79\",\"CWE-862\"]");
     }
 
     @Test
@@ -109,13 +123,13 @@ class VulnIntegrationTest {
 
         JsonNode expected = JSON.readTree("""
                 [{"subject":"jenkins","advisoryId":"GHSA-g28p-6mcc-v4rv","aliases":["CVE-2026-53439"],
-                  "summary":"Example summary from the advisory title","severity":"medium",
+                  "summary":"Example summary from the advisory title","cwes":["CWE-79"],"severity":"medium",
                   "url":"https://github.com/advisories/GHSA-g28p-6mcc-v4rv","publishedAt":"2026-11-04T00:00:00Z",
                   "modifiedAt":"2026-11-05T00:00:00Z","rangeStatus":"OK","intervals":[
                    {"conds":[{"op":"<","version":"2.555.3"}],"qualifier":{},"patched":"2.555.3","source":"osv"},
                    {"conds":[{"op":">=","version":"2.556"},{"op":"<","version":"2.568"}],"qualifier":{},"patched":"2.568","source":"osv"}]},
                  {"subject":"containerd","advisoryId":"GHSA-xxxx-xxxx-xxxx","aliases":[],
-                  "summary":"Advisory whose range string failed strict parsing","severity":null,
+                  "summary":"Advisory whose range string failed strict parsing","cwes":[],"severity":null,
                   "url":"https://github.com/containerd/containerd/security/advisories/GHSA-xxxx-xxxx-xxxx",
                   "publishedAt":"2026-10-01T00:00:00Z","modifiedAt":"2026-10-01T00:00:00Z","rangeStatus":"NO_RANGE","intervals":[]}]""");
         ((ObjectNode) expected.get(0)).put("subject", S1);

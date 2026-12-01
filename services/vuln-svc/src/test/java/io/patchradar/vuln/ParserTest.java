@@ -60,6 +60,7 @@ class ParserTest {
 
         Advisory a = find(list, "GHSA-j6cw-g6p4-7hch");
         assertThat(a.aliases()).containsExactly("CVE-2026-55797", "GO-2026-6701");
+        assertThat(a.cwes()).containsExactly("CWE-78"); // OSV database_specific.cwe_ids, cwe_ids 없는 GO 레코드와 병합
         assertThat(a.url()).isEqualTo("https://github.com/advisories/GHSA-j6cw-g6p4-7hch");
         assertThat(a.rangeStatus()).isEqualTo("OK");
         // vuln-detected.schema.json 예시의 세 구간을 포함한 전체 구간(GHSA 레코드 기준, GO 레코드의 introduced: 0은 쓰지 않음)
@@ -74,6 +75,7 @@ class ParserTest {
 
         Advisory b = find(list, "GHSA-2hj5-g64g-fp6p");
         assertThat(b.severity()).isEqualTo("critical");
+        assertThat(b.cwes()).containsExactly("CWE-79");
         assertThat(json(b.intervals().get(0))).isEqualTo(
                 "{\"conds\":[{\"op\":\">=\",\"version\":\"1.2.0-rc1\"},{\"op\":\"<=\",\"version\":\"1.8.7\"}],"
                         + "\"qualifier\":{\"goModuleMajor\":1},\"patched\":null,\"source\":\"osv\"}");
@@ -126,6 +128,8 @@ class ParserTest {
         assertThat(a.url()).isEqualTo("https://github.com/goharbor/harbor/security/advisories/GHSA-x955-mxjx-g5cj");
         assertThat(a.intervals()).extracting(Interval::patched).containsExactly(null, null, "2.15.3");
         assertThat(a.intervals()).extracting(Interval::source).containsOnly("ghsa-repo");
+        assertThat(a.cwes()).containsExactly("CWE-754"); // 저장소 공지 cwes[].cwe_id
+        assertThat(find(list, "GHSA-jw3v-7jvc-pfmx").cwes()).containsExactly("CWE-400");
         assertThat(find(list, "GHSA-jw3v-7jvc-pfmx").intervals()).extracting(Interval::patched)
                 .containsExactly("2.13.6", "2.14.5", "2.15.3");
     }
@@ -137,6 +141,7 @@ class ParserTest {
         // [<=3.7.0 → 3.7.1] OR [<=3.6.13 → 3.6.14] ...: 3.6.14가 첫 구간 안에 든다(의미 모순)
         assertThat(find(list, "GHSA-6vch-q96h-7gc3").rangeStatus()).isEqualTo("NO_RANGE");
         assertThat(find(list, "GHSA-6vch-q96h-7gc3").intervals()).isEmpty();
+        assertThat(list).allSatisfy(x -> assertThat(x.cwes()).isEmpty()); // cwes: [] → 빈 배열
         assertThat(find(list, "GHSA-3p4g-rcw5-8298").rangeStatus()).isEqualTo("NO_RANGE"); // "< v3.4.26 and < v3.5.9"
         Advisory ok = find(list, "GHSA-5x4g-q5rc-36jp");
         assertThat(json(ok.intervals())).isEqualTo(
@@ -165,7 +170,7 @@ class ParserTest {
         List<Parsers.Rec> recs = new ArrayList<>(Parsers.osv(subject("argocd"), fixture("osv-argocd.json")));
         recs.addAll(Parsers.repo(subject("argocd"), """
                 [{"ghsa_id":"GHSA-j6cw-g6p4-7hch","cve_id":"CVE-2026-55797","html_url":"https://github.com/argoproj/argo-cd/security/advisories/GHSA-j6cw-g6p4-7hch",
-                  "summary":"repo summary","severity":"high","published_at":"2026-11-18T00:00:00Z","updated_at":"2026-11-20T00:00:00Z",
+                  "summary":"repo summary","severity":"high","cwes":[{"cwe_id":"CWE-918"},{"cwe_id":"CWE-78"},{"cwe_id":"CWE-22"},{"cwe_id":"cwe-1"},{"cwe_id":"CWE-123456"}],"published_at":"2026-11-18T00:00:00Z","updated_at":"2026-11-20T00:00:00Z",
                   "withdrawn_at":null,"vulnerabilities":[{"package":{"name":"github.com/argoproj/argo-cd/v3"},"vulnerable_version_range":"< 9.9.9","patched_versions":"9.9.9"}]},
                  {"ghsa_id":"GHSA-aaaa-bbbb-cccc","cve_id":null,"html_url":"https://github.com/argoproj/argo-cd/security/advisories/GHSA-aaaa-bbbb-cccc",
                   "summary":"repo only","severity":"unknown","published_at":"2026-11-25T00:00:00Z","updated_at":"2026-11-25T00:00:00Z",
@@ -173,6 +178,7 @@ class ParserTest {
         List<Advisory> list = Parsers.merge(recs);
         assertThat(list).hasSize(3);
         Advisory a = find(list, "GHSA-j6cw-g6p4-7hch");
+        assertThat(a.cwes()).containsExactly("CWE-22", "CWE-78", "CWE-918"); // 병합 레코드의 합집합, 번호 오름차순
         assertThat(a.intervals()).hasSize(5).extracting(Interval::source).containsOnly("osv");
         Advisory repoOnly = find(list, "GHSA-aaaa-bbbb-cccc");
         assertThat(repoOnly.severity()).isNull();
@@ -185,6 +191,7 @@ class ParserTest {
         Advisory a = Parsers.cve5("gitlab", fixture("cve-gitlab.json"), Parsers::gitlabProduct, "gitlab-cna", null, "");
         assertThat(a.advisoryId()).isEqualTo("CVE-2026-0595");
         assertThat(a.severity()).isEqualTo("high");
+        assertThat(a.cwes()).containsExactly("CWE-79"); // CVE JSON 5 problemTypes[].descriptions[].cweId
         assertThat(a.publishedAt()).isEqualTo("2026-02-11T11:33:56Z"); // 오프셋 없는 값은 UTC
         assertThat(a.url()).isEqualTo("https://www.cve.org/CVERecord?id=CVE-2026-0595");
         assertThat(JSON.readTree(json(a.intervals()))).isEqualTo(JSON.readTree("""
@@ -205,6 +212,7 @@ class ParserTest {
         assertThat(a.summary()).isEqualTo("StatefulSet and ControllerRevision write permissions allow cross-namespace pod creation");
         assertThat(a.url()).isEqualTo("https://github.com/kubernetes/kubernetes/issues/1");
         assertThat(a.intervals()).hasSize(4);
+        assertThat(a.cwes()).containsExactly("CWE-639");
         assertThat(json(a.intervals().get(0))).isEqualTo("{\"conds\":[{\"op\":\">=\",\"version\":\"1.34.0\"},"
                 + "{\"op\":\"<=\",\"version\":\"1.34.11\"}],\"qualifier\":{},\"patched\":null,\"source\":\"cve-org\"}");
         // ingress-nginx는 core가 아니다
@@ -215,5 +223,11 @@ class ParserTest {
                 Parsers::kubernetesCore, "cve-org", "", "");
         assertThat(bad.rangeStatus()).isEqualTo("NO_RANGE");
         assertThat(bad.intervals()).isEmpty();
+    }
+
+    @Test
+    void cwesKeepOnlyValidIdsSortedByNumber() {
+        assertThat(Parsers.cwes(List.of("CWE-79", "CWE-400", "CWE-79", "NVD-CWE-Other", "CWE-noinfo", "CWE-20", "")))
+                .containsExactly("CWE-20", "CWE-79", "CWE-400");
     }
 }

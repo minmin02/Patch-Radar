@@ -9,6 +9,8 @@ import java.util.Map;
 import java.util.UUID;
 
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.data.redis.connection.RedisStreamCommands.TrimOptions;
+import org.springframework.data.redis.connection.RedisStreamCommands.XAddOptions;
 import org.springframework.data.redis.connection.stream.StreamRecords;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -22,6 +24,7 @@ import tools.jackson.databind.json.JsonMapper;
 public class AdvisoryStore {
 
     static final JsonMapper JSON = JsonMapper.builder().build();
+    static final long MAXLEN = 10_000; // XADD MAXLEN ~ (근사 trim)
 
     private final JdbcClient db;
     private final StringRedisTemplate redis;
@@ -36,6 +39,7 @@ public class AdvisoryStore {
 
     /**
      * 내용이 같으면 아무것도 하지 않는다. 새 공지면 "new", 범위·심각도가 바뀌면 "updated" 이벤트를 발행하고 반환한다.
+     * 요약·cwes 등 그 밖의 변경은 저장만 갱신한다.
      * 이벤트를 먼저 발행하고 저장한다(저장 실패 시 다음 주기에 다시 발행 → 소비자 멱등).
      */
     public String save(Advisory a) {
@@ -53,7 +57,7 @@ public class AdvisoryStore {
             e.put("change", change);
             e.put("advisory", a);
             redis.opsForStream().add(StreamRecords.string(Map.of("payload", JSON.writeValueAsString(e)))
-                    .withStreamKey(streamKey));
+                    .withStreamKey(streamKey), XAddOptions.trim(TrimOptions.maxLen(MAXLEN).approximate()));
         }
         db.sql("""
                 insert into advisory (subject, advisory_id, published_at, data) values (?, ?, ?, ?)
