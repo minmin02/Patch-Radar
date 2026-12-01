@@ -1,0 +1,268 @@
+[
+  {
+    "ghsa_id": "GHSA-x955-mxjx-g5cj",
+    "cve_id": null,
+    "url": "https://api.github.com/repos/goharbor/harbor/security-advisories/GHSA-x955-mxjx-g5cj",
+    "html_url": "https://github.com/goharbor/harbor/security/advisories/GHSA-x955-mxjx-g5cj",
+    "summary": "Unauthenticated PUT request to /api/v2.0/users crashes Harbor core",
+    "description": "### Impact\r\n\r\nAn unauthenticated `PUT` request to `/api/v2.0/users` crashes the Harbor core process. Harbor's audit-log middleware recognises the `/api/v2.0/users` URL and builds an audit event for it. For a `PUT` that does not target a specific user ID, the event data stays empty, and the user audit resolver dereferences it without a check. The panic happens in a background goroutine without a `recover()`, so it terminates the whole process instead of failing one request. Core restarts, and the next such request crashes it again. A caller who repeats the request keeps the Harbor API, the UI and registry authentication down.\r\n\r\nNo credentials are needed. The audit middleware handles the request even when Harbor rejects it with `401`. `PUT /api/v2.0/users` is not a real endpoint, so blocking it does not break anything.\r\n\r\nThe middleware matches the full request URI, including the query string. A `PUT` to any core URL whose query string ends with `/api/v2.0/users`, for example `PUT /api/v2.0/projects?x=/api/v2.0/users`, crashes core the same way. A proxy rule that only checks the path does not stop it.\r\n\r\n### Am I affected?\r\n\r\nYou are affected if both of the following are true:\r\n\r\n- You run Harbor v2.13.0 to v2.13.6, v2.14.0 to v2.14.5, or v2.15.0 to v2.15.2. Releases before v2.13.0 do not have this audit resolver.\r\n- An untrusted client can send HTTP requests to Harbor.\r\n\r\nThe default configuration is affected. The only setting that prevents the crash is the one described under \"Until you can upgrade\".\r\n\r\n### What to do\r\n\r\n- **2.15:** fixed in v2.15.3. Upgrade to v2.15.3 or later.\r\n- **2.14 and 2.13:** no fixed release is available yet. A fix is prepared for the next 2.14 and 2.13 patch releases. After the upgrade, the resolver skips requests without event data, and a failure while building an audit event is logged instead of crashing core. Audit logging of real user changes works as before. No configuration change is needed.\r\n\r\n**Until you can upgrade,** use one of these:\r\n\r\n1. Disable the `update_user` audit event. In the UI, go to **Configuration > System Settings > Disable Audit Log Event Type** and select `update_user`. Through the API, add `update_user` to the comma-separated `disabled_audit_log_event_types` value with `PUT /api/v2.0/configurations`. Harbor then skips the audit resolver for these requests, and the crash cannot happen. The trade-off: user updates, password changes and system administrator grants are no longer written to the audit log. Remove `update_user` from the list again after the upgrade.\r\n2. At your reverse proxy, load balancer or WAF, reject `PUT` requests whose full request URI (path and query string) ends with `/api/v2.0/users`. No legitimate client sends such a request.\r\n\r\n### Check for misuse\r\n\r\nThis issue does not expose or change data. Signs of an attack are unexpected restarts of the core container or pod, with core logs that contain:\r\n\r\n```\r\npanic: interface conversion: interface {} is nil, not *model.CommonEvent\r\n```\r\n\r\nIn your reverse proxy access log, look for `PUT` requests whose URI ends with `/api/v2.0/users`, including after a `?`. These requests leave no entry in Harbor's audit log.\r\n",
+    "severity": "high",
+    "author": null,
+    "publisher": {
+      "login": "Vad1mo",
+      "id": 1492007,
+      "node_id": "MDQ6VXNlcjE0OTIwMDc=",
+      "avatar_url": "https://avatars.githubusercontent.com/u/1492007?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/Vad1mo",
+      "html_url": "https://github.com/Vad1mo",
+      "followers_url": "https://api.github.com/users/Vad1mo/followers",
+      "following_url": "https://api.github.com/users/Vad1mo/following{/other_user}",
+      "gists_url": "https://api.github.com/users/Vad1mo/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/Vad1mo/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/Vad1mo/subscriptions",
+      "organizations_url": "https://api.github.com/users/Vad1mo/orgs",
+      "repos_url": "https://api.github.com/users/Vad1mo/repos",
+      "events_url": "https://api.github.com/users/Vad1mo/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/Vad1mo/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "identifiers": [
+      {
+        "value": "GHSA-x955-mxjx-g5cj",
+        "type": "GHSA"
+      }
+    ],
+    "state": "published",
+    "created_at": null,
+    "updated_at": "2026-10-28T10:04:08Z",
+    "published_at": "2026-10-28T09:55:39Z",
+    "closed_at": null,
+    "withdrawn_at": null,
+    "submission": null,
+    "vulnerabilities": [
+      {
+        "package": {
+          "ecosystem": "go",
+          "name": "github.com/goharbor/harbor"
+        },
+        "vulnerable_version_range": ">= 2.13.0, <= 2.13.6",
+        "patched_versions": "",
+        "vulnerable_functions": []
+      },
+      {
+        "package": {
+          "ecosystem": "go",
+          "name": "github.com/goharbor/harbor"
+        },
+        "vulnerable_version_range": ">= 2.14.0, <= 2.14.5",
+        "patched_versions": "",
+        "vulnerable_functions": []
+      },
+      {
+        "package": {
+          "ecosystem": "go",
+          "name": "github.com/goharbor/harbor"
+        },
+        "vulnerable_version_range": ">= 2.15.0, < 2.15.3",
+        "patched_versions": "2.15.3, 2.14.6,2.16.0",
+        "vulnerable_functions": []
+      }
+    ],
+    "cvss_severities": {
+      "cvss_v3": {
+        "vector_string": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H",
+        "score": 7.5
+      },
+      "cvss_v4": {
+        "vector_string": null,
+        "score": null
+      }
+    },
+    "cwes": [
+      {
+        "cwe_id": "CWE-754",
+        "name": "Improper Check for Unusual or Exceptional Conditions"
+      }
+    ],
+    "cwe_ids": [
+      "CWE-754"
+    ],
+    "credits": [
+      {
+        "login": "Yanni8",
+        "type": "analyst"
+      }
+    ],
+    "credits_detailed": [
+      {
+        "user": {
+          "login": "Yanni8",
+          "id": 99135388,
+          "node_id": "U_kgDOBeivnA",
+          "avatar_url": "https://avatars.githubusercontent.com/u/99135388?v=4",
+          "gravatar_id": "",
+          "url": "https://api.github.com/users/Yanni8",
+          "html_url": "https://github.com/Yanni8",
+          "followers_url": "https://api.github.com/users/Yanni8/followers",
+          "following_url": "https://api.github.com/users/Yanni8/following{/other_user}",
+          "gists_url": "https://api.github.com/users/Yanni8/gists{/gist_id}",
+          "starred_url": "https://api.github.com/users/Yanni8/starred{/owner}{/repo}",
+          "subscriptions_url": "https://api.github.com/users/Yanni8/subscriptions",
+          "organizations_url": "https://api.github.com/users/Yanni8/orgs",
+          "repos_url": "https://api.github.com/users/Yanni8/repos",
+          "events_url": "https://api.github.com/users/Yanni8/events{/privacy}",
+          "received_events_url": "https://api.github.com/users/Yanni8/received_events",
+          "type": "User",
+          "user_view_type": "public",
+          "site_admin": false
+        },
+        "type": "analyst",
+        "state": "accepted"
+      }
+    ],
+    "collaborating_users": null,
+    "collaborating_teams": null,
+    "private_fork": null,
+    "comments": 5,
+    "cvss": {
+      "vector_string": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H",
+      "score": 7.5
+    }
+  },
+  {
+    "ghsa_id": "GHSA-jw3v-7jvc-pfmx",
+    "cve_id": null,
+    "url": "https://api.github.com/repos/goharbor/harbor/security-advisories/GHSA-jw3v-7jvc-pfmx",
+    "html_url": "https://github.com/goharbor/harbor/security/advisories/GHSA-jw3v-7jvc-pfmx",
+    "summary": "Webhook error responses can cause unbounded decompression in Jobservice",
+    "description": "### Impact\n\nWhen a webhook receiver answered with an error status, jobservice read the entire response body into memory to put it in the execution log. There was no size limit, and the HTTP client transparently decompresses gzip responses, so a receiver could send a small compressed response that expands to many megabytes inside jobservice. In testing, a 16 KB gzip response grew to 16 MB and raised jobservice memory use by about 120 MB for a single delivery.\n\njobservice is shared by all projects and also runs replication, scanning, garbage collection and retention jobs. Repeated deliveries can drive it into high memory use or an out-of-memory restart, which delays or fails those jobs for every project.\n\n### Am I affected?\n\nYou are affected if both of the following are true:\n\n- You run Harbor v2.15.2, v2.14.4, v2.13.5 or any earlier version with webhooks.\n- Users who are not fully trusted can become project admin. The attacker has to point a webhook at a server they control, which requires the project admin role. With the default setting **Project Creation: Everyone** every registered user can create a project and is its admin.\n\n### What to do\n\n**Upgrade** to Harbor v2.15.3, v2.14.5 or v2.13.6, or to v2.16.0 or later.\n\nAfter the upgrade, jobservice no longer reads the body of a failed webhook response. It discards at most 64 KiB so the connection can be reused, and the execution log records only the status code. Redirects from the receiver are also no longer followed; a 3xx answer is recorded as a failed delivery.\n\n**Until you can upgrade:**\n\n1. Set **Configuration > System Settings > Project Creation** to **Admin Only**, so untrusted users cannot become project admin.\n2. Set a memory limit on the jobservice container or pod, so a spike restarts jobservice instead of starving other components on the same host.\n",
+    "severity": "medium",
+    "author": null,
+    "publisher": {
+      "login": "Vad1mo",
+      "id": 1492007,
+      "node_id": "MDQ6VXNlcjE0OTIwMDc=",
+      "avatar_url": "https://avatars.githubusercontent.com/u/1492007?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/Vad1mo",
+      "html_url": "https://github.com/Vad1mo",
+      "followers_url": "https://api.github.com/users/Vad1mo/followers",
+      "following_url": "https://api.github.com/users/Vad1mo/following{/other_user}",
+      "gists_url": "https://api.github.com/users/Vad1mo/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/Vad1mo/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/Vad1mo/subscriptions",
+      "organizations_url": "https://api.github.com/users/Vad1mo/orgs",
+      "repos_url": "https://api.github.com/users/Vad1mo/repos",
+      "events_url": "https://api.github.com/users/Vad1mo/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/Vad1mo/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "identifiers": [
+      {
+        "value": "GHSA-jw3v-7jvc-pfmx",
+        "type": "GHSA"
+      }
+    ],
+    "state": "published",
+    "created_at": null,
+    "updated_at": "2026-10-06T13:42:45Z",
+    "published_at": "2026-10-06T13:42:45Z",
+    "closed_at": null,
+    "withdrawn_at": null,
+    "submission": null,
+    "vulnerabilities": [
+      {
+        "package": {
+          "ecosystem": "go",
+          "name": "github.com/goharbor/harbor"
+        },
+        "vulnerable_version_range": "< 2.13.6",
+        "patched_versions": "2.13.6",
+        "vulnerable_functions": []
+      },
+      {
+        "package": {
+          "ecosystem": "go",
+          "name": "github.com/goharbor/harbor"
+        },
+        "vulnerable_version_range": ">= 2.14.0, < 2.14.5",
+        "patched_versions": "2.14.5",
+        "vulnerable_functions": []
+      },
+      {
+        "package": {
+          "ecosystem": "go",
+          "name": "github.com/goharbor/harbor"
+        },
+        "vulnerable_version_range": ">= 2.15.0, < 2.15.3",
+        "patched_versions": "2.15.3, 2.16.0",
+        "vulnerable_functions": []
+      }
+    ],
+    "cvss_severities": {
+      "cvss_v3": {
+        "vector_string": "CVSS:3.1/AV:N/AC:L/PR:L/UI:N/S:U/C:N/I:N/A:L",
+        "score": 4.3
+      },
+      "cvss_v4": {
+        "vector_string": null,
+        "score": null
+      }
+    },
+    "cwes": [
+      {
+        "cwe_id": "CWE-400",
+        "name": "Uncontrolled Resource Consumption"
+      }
+    ],
+    "cwe_ids": [
+      "CWE-400"
+    ],
+    "credits": [
+      {
+        "login": "SAYUTIM",
+        "type": "reporter"
+      }
+    ],
+    "credits_detailed": [
+      {
+        "user": {
+          "login": "SAYUTIM",
+          "id": 108171999,
+          "node_id": "U_kgDOBnKS3w",
+          "avatar_url": "https://avatars.githubusercontent.com/u/108171999?v=4",
+          "gravatar_id": "",
+          "url": "https://api.github.com/users/SAYUTIM",
+          "html_url": "https://github.com/SAYUTIM",
+          "followers_url": "https://api.github.com/users/SAYUTIM/followers",
+          "following_url": "https://api.github.com/users/SAYUTIM/following{/other_user}",
+          "gists_url": "https://api.github.com/users/SAYUTIM/gists{/gist_id}",
+          "starred_url": "https://api.github.com/users/SAYUTIM/starred{/owner}{/repo}",
+          "subscriptions_url": "https://api.github.com/users/SAYUTIM/subscriptions",
+          "organizations_url": "https://api.github.com/users/SAYUTIM/orgs",
+          "repos_url": "https://api.github.com/users/SAYUTIM/repos",
+          "events_url": "https://api.github.com/users/SAYUTIM/events{/privacy}",
+          "received_events_url": "https://api.github.com/users/SAYUTIM/received_events",
+          "type": "User",
+          "user_view_type": "public",
+          "site_admin": false
+        },
+        "type": "reporter",
+        "state": "accepted"
+      }
+    ],
+    "collaborating_users": null,
+    "collaborating_teams": null,
+    "private_fork": null,
+    "comments": 1,
+    "cvss": {
+      "vector_string": "CVSS:3.1/AV:N/AC:L/PR:L/UI:N/S:U/C:N/I:N/A:L",
+      "score": 4.3
+    }
+  }
+]

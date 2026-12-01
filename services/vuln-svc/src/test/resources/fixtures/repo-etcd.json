@@ -1,0 +1,259 @@
+[
+  {
+    "ghsa_id": "GHSA-6vch-q96h-7gc3",
+    "cve_id": "CVE-2026-73500",
+    "url": "https://api.github.com/repos/etcd-io/etcd/security-advisories/GHSA-6vch-q96h-7gc3",
+    "html_url": "https://github.com/etcd-io/etcd/security/advisories/GHSA-6vch-q96h-7gc3",
+    "summary": "`tlsListener.acceptLoop` spawns unbounded handshake goroutines with no deadline",
+    "description": "### Impact\r\n_What kind of vulnerability is it? Who is impacted?_\r\n\r\nA network attacker who can reach an etcd TLS listener can open many TCP connections and never send a ClientHello. Each connection spawns a goroutine in the etcd server process that blocks indefinitely inside tls.Conn.Handshake(), and each is tracked in the pending map. Unbounded goroutine and map growth exhausts memory in the etcd process, causing loss of availability for the etcd cluster (and, when etcd backs Kubernetes, the control plane).\r\n\r\n### Patches\r\n_Has the problem been patched? What versions should users upgrade to?_\r\n\r\nThis vulnerability is patched in the following versions:\r\n\r\n- etcd 3.7.1\r\n- etcd 3.6.14\r\n- etcd 3.5.33\r\n\r\n### Workarounds\r\n_Is there a way for users to fix or remediate the vulnerability without upgrading?_\r\n\r\nIf upgrading is not immediately possible, then restrict network access. Limit which hosts can reach etcd's client (gRPC) port via firewall rules or network policy, reducing who can attempt exploitation.\r\n\r\n### Reporter\r\n\r\nVMware By Broadcom\r\n\r\n### References\r\n_Are there any links users can visit to find out more?_\r\n\r\n* [See the details of the code change](https://github.com/etcd-io/etcd/pull/22130)\r\n",
+    "severity": "medium",
+    "author": null,
+    "publisher": {
+      "login": "ivanvc",
+      "id": 27286,
+      "node_id": "MDQ6VXNlcjI3Mjg2",
+      "avatar_url": "https://avatars.githubusercontent.com/u/27286?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/ivanvc",
+      "html_url": "https://github.com/ivanvc",
+      "followers_url": "https://api.github.com/users/ivanvc/followers",
+      "following_url": "https://api.github.com/users/ivanvc/following{/other_user}",
+      "gists_url": "https://api.github.com/users/ivanvc/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/ivanvc/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/ivanvc/subscriptions",
+      "organizations_url": "https://api.github.com/users/ivanvc/orgs",
+      "repos_url": "https://api.github.com/users/ivanvc/repos",
+      "events_url": "https://api.github.com/users/ivanvc/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/ivanvc/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "identifiers": [
+      {
+        "value": "GHSA-6vch-q96h-7gc3",
+        "type": "GHSA"
+      },
+      {
+        "value": "CVE-2026-73500",
+        "type": "CVE"
+      }
+    ],
+    "state": "published",
+    "created_at": null,
+    "updated_at": "2026-08-12T21:21:04Z",
+    "published_at": "2026-07-23T22:55:56Z",
+    "closed_at": null,
+    "withdrawn_at": null,
+    "submission": null,
+    "vulnerabilities": [
+      {
+        "package": {
+          "ecosystem": "go",
+          "name": "go.etcd.io/etcd/v3"
+        },
+        "vulnerable_version_range": "<=3.7.0",
+        "patched_versions": "3.7.1",
+        "vulnerable_functions": []
+      },
+      {
+        "package": {
+          "ecosystem": "go",
+          "name": "go.etcd.io/etcd/v3"
+        },
+        "vulnerable_version_range": "<=3.6.13",
+        "patched_versions": "3.6.14",
+        "vulnerable_functions": []
+      },
+      {
+        "package": {
+          "ecosystem": "go",
+          "name": "go.etcd.io/etcd/v3"
+        },
+        "vulnerable_version_range": "<=3.5.32",
+        "patched_versions": "3.5.33",
+        "vulnerable_functions": []
+      }
+    ],
+    "cvss_severities": {
+      "cvss_v3": {
+        "vector_string": null,
+        "score": null
+      },
+      "cvss_v4": {
+        "vector_string": null,
+        "score": null
+      }
+    },
+    "cwes": [],
+    "cwe_ids": [],
+    "credits": [],
+    "credits_detailed": [],
+    "collaborating_users": null,
+    "collaborating_teams": null,
+    "private_fork": null,
+    "comments": 2,
+    "cvss": {
+      "vector_string": null,
+      "score": null
+    }
+  },
+  {
+    "ghsa_id": "GHSA-3p4g-rcw5-8298",
+    "cve_id": "CVE-2023-32082",
+    "url": "https://api.github.com/repos/etcd-io/etcd/security-advisories/GHSA-3p4g-rcw5-8298",
+    "html_url": "https://github.com/etcd-io/etcd/security/advisories/GHSA-3p4g-rcw5-8298",
+    "summary": "Key name can be accessed via LeaseTimeToLive API",
+    "description": "### Impact\r\nLeaseTimeToLive API allows access to key names (not value) associated to a lease when `Keys` parameter is true, even a user doesn't have read permission to the keys. The impact is limited to a cluster which enables auth (RBAC).\r\n\r\n### Patches\r\n< v3.4.26 and < v3.5.9 are affected.\r\n\r\n### Workarounds\r\nNo.\r\n\r\n### Reporter\r\nYoni Rozenshein",
+    "severity": "low",
+    "author": null,
+    "publisher": {
+      "login": "mitake",
+      "id": 1173955,
+      "node_id": "MDQ6VXNlcjExNzM5NTU=",
+      "avatar_url": "https://avatars.githubusercontent.com/u/1173955?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/mitake",
+      "html_url": "https://github.com/mitake",
+      "followers_url": "https://api.github.com/users/mitake/followers",
+      "following_url": "https://api.github.com/users/mitake/following{/other_user}",
+      "gists_url": "https://api.github.com/users/mitake/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/mitake/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/mitake/subscriptions",
+      "organizations_url": "https://api.github.com/users/mitake/orgs",
+      "repos_url": "https://api.github.com/users/mitake/repos",
+      "events_url": "https://api.github.com/users/mitake/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/mitake/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "identifiers": [
+      {
+        "value": "GHSA-3p4g-rcw5-8298",
+        "type": "GHSA"
+      },
+      {
+        "value": "CVE-2023-32082",
+        "type": "CVE"
+      }
+    ],
+    "state": "published",
+    "created_at": null,
+    "updated_at": "2023-05-12T12:54:17Z",
+    "published_at": "2023-05-11T13:54:47Z",
+    "closed_at": null,
+    "withdrawn_at": null,
+    "submission": null,
+    "vulnerabilities": [
+      {
+        "package": {
+          "ecosystem": "",
+          "name": ""
+        },
+        "vulnerable_version_range": "< v3.4.26 and < v3.5.9",
+        "patched_versions": "v3.4.26 and v3.5.9",
+        "vulnerable_functions": []
+      }
+    ],
+    "cvss_severities": {
+      "cvss_v3": {
+        "vector_string": null,
+        "score": null
+      },
+      "cvss_v4": {
+        "vector_string": null,
+        "score": null
+      }
+    },
+    "cwes": [],
+    "cwe_ids": [],
+    "credits": [],
+    "credits_detailed": [],
+    "collaborating_users": null,
+    "collaborating_teams": null,
+    "private_fork": null,
+    "comments": 3,
+    "cvss": {
+      "vector_string": null,
+      "score": null
+    }
+  },
+  {
+    "ghsa_id": "GHSA-5x4g-q5rc-36jp",
+    "cve_id": null,
+    "url": "https://api.github.com/repos/etcd-io/etcd/security-advisories/GHSA-5x4g-q5rc-36jp",
+    "html_url": "https://github.com/etcd-io/etcd/security/advisories/GHSA-5x4g-q5rc-36jp",
+    "summary": "Insecure ciphers are allowed by default",
+    "description": "### Vulnerability type\r\nCryptography\r\n\r\n### Detail\r\nThe TLS ciphers list supported by etcd contains insecure cipher suites. Users can configure the desired ciphers using the “--cipher-suites” flag, and a default list of secure cipher suites is used if empty.\r\n\r\n### Workarounds\r\nBy default, no action is required. If users want to specify cipher suites using the '--cipher-suites' flag, they should try not to specify insecure cipher suites. Please refer to the [security documentation](https://etcd.io/docs/v3.4/op-guide/security/).\r\n\r\n### References\r\nFind out more on this vulnerability in the [security audit report](https://github.com/etcd-io/etcd/blob/main/security/SECURITY_AUDIT.pdf)\r\n\r\n### For more information\r\nIf you have any questions or comments about this advisory:\r\n* Contact the [etcd security committee](https://github.com/etcd-io/etcd/blob/main/security/security-release-process.md#product-security-committee-psc)",
+    "severity": "low",
+    "author": null,
+    "publisher": {
+      "login": "spzala",
+      "id": 6462877,
+      "node_id": "MDQ6VXNlcjY0NjI4Nzc=",
+      "avatar_url": "https://avatars.githubusercontent.com/u/6462877?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/spzala",
+      "html_url": "https://github.com/spzala",
+      "followers_url": "https://api.github.com/users/spzala/followers",
+      "following_url": "https://api.github.com/users/spzala/following{/other_user}",
+      "gists_url": "https://api.github.com/users/spzala/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/spzala/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/spzala/subscriptions",
+      "organizations_url": "https://api.github.com/users/spzala/orgs",
+      "repos_url": "https://api.github.com/users/spzala/repos",
+      "events_url": "https://api.github.com/users/spzala/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/spzala/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "identifiers": [
+      {
+        "value": "GHSA-5x4g-q5rc-36jp",
+        "type": "GHSA"
+      }
+    ],
+    "state": "published",
+    "created_at": null,
+    "updated_at": "2024-07-02T06:33:28Z",
+    "published_at": "2020-08-05T04:04:57Z",
+    "closed_at": null,
+    "withdrawn_at": null,
+    "submission": null,
+    "vulnerabilities": [
+      {
+        "package": {
+          "ecosystem": "",
+          "name": "pkg"
+        },
+        "vulnerable_version_range": "<= 3.4.9",
+        "patched_versions": "3.4.22",
+        "vulnerable_functions": []
+      }
+    ],
+    "cvss_severities": {
+      "cvss_v3": {
+        "vector_string": null,
+        "score": null
+      },
+      "cvss_v4": {
+        "vector_string": null,
+        "score": null
+      }
+    },
+    "cwes": [],
+    "cwe_ids": [],
+    "credits": [],
+    "credits_detailed": [],
+    "collaborating_users": null,
+    "collaborating_teams": null,
+    "private_fork": null,
+    "comments": 0,
+    "cvss": {
+      "vector_string": null,
+      "score": null
+    }
+  }
+]
