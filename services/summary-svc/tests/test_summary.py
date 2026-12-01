@@ -65,6 +65,7 @@ def llm(monkeypatch):
     fake = FakeLLM()
     monkeypatch.setattr(main, "llm", lambda: fake)
     monkeypatch.setattr(main, "fetch_release", fake_fetch)
+    monkeypatch.setattr(main, "RETRY_DELAY", 0)
     monkeypatch.setenv("GEMINI_API_KEY", "test-key")
     monkeypatch.setattr(main, "RATE_PER_MIN", 100)
     main._generated.clear()
